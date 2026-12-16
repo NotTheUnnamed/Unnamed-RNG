@@ -1,0 +1,378 @@
+body.boot .sky {
+  background:
+    linear-gradient(180deg, #06061345, #060713b0),
+    url('../art/menu-nebula.webp') center / cover no-repeat #050711;
+}
+body.boot #shell header,
+body.boot .footer-tools {
+  visibility: hidden;
+}
+#loading {
+  isolation: isolate;
+  overflow: auto;
+  min-height: 0;
+  padding: 0.7rem;
+  z-index: 2;
+}
+.boot-glow {
+  position: absolute;
+  inset: 8% 5%;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 43%, #4e377047, #0a0c1e00 62%);
+  pointer-events: none;
+}
+.warning,
+.load-sequence {
+  width: min(95%, 35rem);
+  margin: auto;
+  text-align: center;
+}
+.warning {
+  animation: warning-in 0.64s cubic-bezier(0.21, 0.69, 0.19, 1) both;
+}
+@keyframes warning-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.warning img {
+  width: min(35vw, 10rem);
+  display: block;
+  margin: 0 auto 0.4rem;
+  object-fit: contain;
+}
+.warning h1 {
+  font-size: clamp(1.28rem, 4.75vw, 2rem);
+  letter-spacing: -0.025em;
+}
+.warning p {
+  max-width: 29rem;
+  margin: 0.6rem auto 0.8rem;
+  color: #d2dbf3;
+  font-size: 0.97rem;
+}
+.boot-check {
+  display: inline-flex;
+  background: #131c31;
+  border: 1px solid #aacbff36;
+  border-radius: 5px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.32rem 0.55rem;
+  min-height: 2.55rem;
+}
+.boot-check input {
+  accent-color: #93c9ff;
+}
+.boot-actions {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.load-sequence {
+  animation: warning-in 0.75s cubic-bezier(0.21, 0.69, 0.19, 1) both;
+}
+.load-sequence .intro {
+  width: min(100%, 31rem, 80vh);
+  mask-image: radial-gradient(ellipse 50% 50%, #000 76%, transparent);
+  animation: bootLogo 1.15s cubic-bezier(0.18, 0.65, 0.22, 1) both;
+  margin: 0 auto 0.25rem;
+}
+@keyframes bootLogo {
+  from {
+    opacity: 0.18;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.boot-meter {
+  height: 0.64rem;
+  border: 1px solid #91b1e674;
+  padding: 0.12rem;
+  overflow: hidden;
+  background: #070e23;
+  border-radius: 6px;
+}
+.boot-meter b {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #9073fc, #7dcfff 70%, #ffe0a3);
+  transition: width 0.21s ease-out;
+}
+.boot-numbers {
+  display: flex;
+  text-align: left;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.boot-numbers #status {
+  font-weight: 650;
+}
+#loadCount {
+  color: #c5d4ee;
+  font-size: 0.8rem;
+  text-align: right;
+}
+#tip:not(:empty) {
+  margin: 0.32rem auto 0;
+  font-size: 0.86rem;
+  color: #c6d4ed;
+}
+.boot.skip-intro .load-sequence,
+.boot.skip-intro .intro {
+  animation: none;
+}
+.boot-error .boot-meter {
+  opacity: 0.65;
+}
+[data-page='menu'] .lit:is(#wall, #echo) {
+  opacity: 1;
+  mask-image: none;
+  transform: none;
+  background-position: center;
+}
+[data-page='menu'] .sky::after {
+  background:
+    radial-gradient(ellipse, #09051a05 40%, #06081145),
+    linear-gradient(180deg, #07081651, transparent 21%, transparent 67%, #0809216b);
+}
+[data-page='menu'] .hero img {
+  mix-blend-mode: lighten;
+}
+[data-page='menu'] #playLabel {
+  min-width: 4.5ch;
+}
+[data-page='menu'] .menu-actions button {
+  background: linear-gradient(179deg, #261f44f2, #12152bf5);
+}
+[data-page='menu'] .menu-actions .gold {
+  background: linear-gradient(#a6ddff, #639fff 58%, #4a7ddd);
+}
+.footer-tools {
+  display: flex;
+  gap: 0.45rem;
+  min-width: 0;
+  align-items: center;
+}
+#consoleButton {
+  min-width: 2.55rem;
+  min-height: 2.55rem;
+  color: #adbee3;
+  background: #101831cf;
+  border: 1px solid #7e97c837;
+  border-radius: 6px;
+  padding-inline: 0.52rem;
+}
+#consoleButton:hover {
+  color: #eff9ff;
+  border-color: #b0d0ff90;
+}
+#terminal {
+  --terminal-height: 100dvh;
+  --keyboard-offset: 0px;
+  position: fixed;
+  margin: auto;
+  z-index: 20;
+  inset: auto max(1.05rem, env(safe-area-inset-right)) calc(4.5rem + var(--keyboard-offset)) auto;
+  width: min(31rem, calc(100vw - 2.1rem));
+  max-height: calc(var(--terminal-height) - 1.4rem);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #090e1cef;
+  border: 1px solid #76a8d692;
+  border-top-color: #b2d6f5;
+  border-radius: 7px;
+  box-shadow: 0 1rem 3rem #02040ac2;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: #e3f4ff;
+}
+#terminal.expanded {
+  inset: 0 max(0.8rem, env(safe-area-inset-right)) var(--keyboard-offset)
+    max(0.8rem, env(safe-area-inset-left));
+  width: min(53rem, calc(100vw - 1.6rem));
+  height: min(calc(var(--terminal-height) - 2rem), 37rem);
+  background: linear-gradient(142deg, #101a2a, #090e19 58%);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.terminal-bar {
+  min-width: 0;
+  padding: 0.24rem 0.4rem 0.24rem 0.78rem;
+  background: #121c2e;
+  border-bottom: 1px solid #45617d7a;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 6px 6px 0 0;
+}
+.terminal-bar strong {
+  margin-right: auto;
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+.terminal-bar strong i {
+  color: #a1daff;
+}
+.terminal-bar .terminal-access {
+  margin-inline: 0.25rem;
+  font-size: 0.68rem;
+  padding: 0.17rem 0.35rem;
+  border-radius: 3px;
+  color: #a4dfff;
+  white-space: nowrap;
+  background: #23465a86;
+}
+.terminal-bar button,
+#terminal form button {
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  border-color: transparent;
+  background: none;
+  padding: 0;
+}
+.terminal-bar button:hover,
+#terminal form button:hover {
+  background: #233955;
+}
+.terminal-log {
+  display: none;
+  padding: 0.75rem 0.88rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 0.9rem;
+  line-height: 1.54;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.expanded .terminal-log {
+  display: block;
+}
+.terminal-log p + p {
+  margin-top: 0.55rem;
+}
+.terminal-log .output {
+  color: #d6e8f5;
+}
+.terminal-log .echo {
+  color: #94c9ff;
+  background: #629bea15;
+  border-radius: 3px;
+  padding: 0.2rem 0.35rem;
+}
+.terminal-log .error {
+  color: #ff9eaa;
+}
+.terminal-feedback {
+  min-height: 1.8rem;
+  padding: 0.32rem 0.74rem 0.18rem;
+  color: #b4c8df;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.expanded .terminal-feedback {
+  display: none;
+}
+#terminal form {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.22rem 0.5rem 0.22rem 0.75rem;
+  border-top: 1px solid #45617d7a;
+  min-width: 0;
+}
+#terminal form label {
+  font-size: 1.3rem;
+  color: #9ad7ff;
+}
+#terminal input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0.55rem 0.25rem;
+  font-size: max(1rem, 16px);
+  outline-offset: 0;
+}
+#terminalHelp {
+  width: min(84ch, calc(100vw - 1.2rem));
+  max-height: min(82dvh, 45rem);
+  background: #10172b;
+}
+#terminalHelp h3 {
+  color: #b7dfff;
+  margin-top: 0.95rem;
+  font-size: 1rem;
+}
+#terminalHelp dl {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) minmax(10rem, 3fr);
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+#terminalHelp dd,
+#terminalHelp dt {
+  margin: 0;
+  padding: 0.36rem;
+  border-bottom: 1px solid #314663;
+  font-size: 0.85rem;
+}
+#terminalHelp code {
+  color: #c3dcfc;
+}
+@media (max-width: 580px) {
+  .footer-tools {
+    gap: 0.18rem;
+  }
+  #terminal {
+    inset: auto 0.45rem calc(4.55rem + var(--keyboard-offset)) 0.45rem;
+    width: auto;
+  }
+  #terminal.expanded {
+    height: min(calc(var(--terminal-height) - 1.1rem), 40rem);
+    inset: 0 0.45rem var(--keyboard-offset);
+    width: auto;
+  }
+  #terminalHelp dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #terminalHelp dt {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .warning img {
+    width: 5.25rem;
+    margin-bottom: 0;
+  }
+  .warning h1 {
+    font-size: 1.22rem;
+  }
+  .warning p,
+  .warning .boot-actions {
+    margin-block: 0.36rem;
+  }
+  .load-sequence .intro {
+    width: 15rem;
+  }
+  #terminal {
+    bottom: calc(0.45rem + var(--keyboard-offset));
+  }
+  #terminal.expanded {
+    bottom: var(--keyboard-offset);
+  }
+}

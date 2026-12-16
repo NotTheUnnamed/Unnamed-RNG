@@ -1,0 +1,712 @@
+/* Storage, the free reward track and daily objectives share the game's metal and blue accents. */
+:root {
+  --board-metal: #293956;
+  --board-dark: #0c1428;
+  --board-deep: #091020;
+  --board-light: #94caff;
+  --board-reward: #ffd18e;
+}
+.workspaceHeading {
+  font-size: clamp(1.25rem, 2.4vw, 1.9rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.titleNav {
+  min-height: 2.8rem;
+  gap: 0.65rem;
+}
+.titleNav #completion {
+  color: var(--dim);
+  text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lockedAura {
+  position: absolute;
+  place-self: center;
+  inset: 29% 0 auto;
+  text-align: center;
+  font-size: clamp(1.3rem, 3vw, 2.9rem);
+  color: #aab5d02b;
+  pointer-events: none;
+}
+.storageBoard,
+.seasonBoard,
+.questBoard {
+  min-height: 0;
+  background: linear-gradient(160deg, #101a31ed, #0a0f21e0 69%);
+  border: 1px solid var(--board-metal);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.storageBoard {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(13.5rem, 23%) minmax(0, 1fr);
+}
+.storagePreview {
+  min-width: 0;
+  border-right: 1px solid var(--board-metal);
+  overflow-y: auto;
+  background: #0a1224;
+}
+.storagePreview > p {
+  padding: 1.1rem;
+}
+.copyPoster {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  min-height: 8.75rem;
+  padding: 0.85rem;
+  overflow: hidden;
+  background: #0b132a;
+}
+.copyPoster img {
+  width: 100%;
+  height: 153%;
+  position: absolute;
+  inset: -53% 0 auto;
+  object-fit: cover;
+  object-position: 50% 95%;
+  z-index: -2;
+}
+.copyPoster::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  z-index: -1;
+  background: linear-gradient(transparent 30%, #0a1226);
+}
+.copyPoster h3 {
+  line-height: 1.12;
+  text-shadow: 0 1px 10px #000;
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+}
+.copyFacts {
+  padding: 0.75rem 0.9rem 0.4rem;
+}
+.copyFacts small,
+.copyFacts dt {
+  color: var(--dim);
+}
+.copyFacts dl {
+  margin: 0.6rem 0;
+  font-size: 0.83rem;
+}
+.copyFacts dl div {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--board-metal);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  justify-content: space-between;
+}
+.copyFacts dd {
+  margin: 0;
+  color: #e5eeff;
+  font-variant-numeric: tabular-nums;
+}
+.copyActions {
+  display: grid;
+  padding: 0 0.85rem 0.85rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+.copyActions .gold {
+  grid-column: 1 / -1;
+}
+.copyActions .danger {
+  color: #ffb5bb;
+}
+.storageShelf {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.storageFilters {
+  padding: 0.42rem 0.55rem;
+  border-bottom: 1px solid var(--board-metal);
+  background: #111b2e;
+}
+.storageFilters .sub {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0;
+  margin: 0 0 0.4rem;
+}
+.storageFilters .sub button {
+  border-radius: 4px;
+  min-height: 2.25rem;
+}
+.storageTools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.35rem;
+}
+.stockSearch {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid var(--board-metal);
+  background: var(--board-deep);
+  padding-inline: 0.65rem;
+  border-radius: 4px;
+  color: var(--board-light);
+}
+.stockSearch:focus-within {
+  outline: 2px solid var(--board-light);
+}
+.stockSearch input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.42rem 0;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.storageTools select,
+.storageTools button {
+  background: var(--board-deep);
+  border-radius: 4px;
+}
+.storageTools button[aria-pressed='true'] {
+  border-color: var(--board-reward);
+  color: var(--board-reward);
+}
+.storageScroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.4rem), 1fr));
+  align-content: start;
+  gap: 0.45rem;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.55rem;
+  flex: 1;
+}
+.storageEmpty {
+  grid-column: 1 / -1;
+  padding: 1rem 0.4rem;
+}
+.copyTile {
+  position: relative;
+  isolation: isolate;
+  min-height: 5.25rem;
+  min-width: 0;
+  display: grid;
+  align-content: end;
+  justify-content: stretch;
+  gap: 0.15rem;
+  text-align: center;
+  padding: 0.6rem 0.38rem 0.45rem;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1px solid var(--board-metal);
+  background: #121d35;
+}
+.copyTile img,
+.copyTile::after {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 85%;
+}
+.copyTile img {
+  top: -57%;
+  height: 157%;
+  object-position: 50% 95%;
+}
+.copyTile::after {
+  z-index: -1;
+  content: '';
+  background: linear-gradient(160deg, #13204350 25%, #0c1522ee 85%);
+}
+.copyTile b {
+  font-size: 0.86rem;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 1px 5px black;
+  overflow-wrap: anywhere;
+}
+.copyTile small {
+  color: #c1d2ef;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+}
+.copyTile.is-current {
+  border-color: var(--board-light);
+  box-shadow: inset 0 0 0 1px #a7d9ff44;
+}
+.copyTile:hover {
+  border-color: var(--board-light);
+}
+.copyBadges {
+  position: absolute;
+  inset: 0.3rem 0.35rem auto auto;
+  color: var(--board-reward);
+  display: flex;
+  gap: 0.23rem;
+  font-size: 0.65rem;
+}
+.copyBadges i {
+  background: #090e1c;
+  padding: 0.22rem;
+  border-radius: 3px;
+}
+.storageFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.28rem 0.54rem;
+  border-top: 1px solid var(--board-metal);
+  color: var(--dim);
+  font-size: 0.82rem;
+  min-height: 3.15rem;
+}
+.storageFooter button {
+  min-width: 2.7rem;
+  padding-inline: 0.5rem;
+}
+[data-page='pass'] #page,
+[data-page='quests'] #page {
+  max-width: 78rem;
+  justify-content: center;
+  padding-block: 0.55rem;
+  overflow-y: auto;
+}
+.seasonBoard {
+  height: auto;
+  flex: 0 0 auto;
+  isolation: isolate;
+  background: linear-gradient(153deg, #1a1936ec, #0a1022fa 59%);
+  --board-metal: #6f62905c;
+}
+.seasonHeader {
+  border-bottom: 1px solid var(--board-metal);
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) auto;
+  row-gap: 0.8rem;
+  column-gap: 0.65rem;
+  padding: 1.25rem 1.45rem 0.95rem;
+  background: radial-gradient(ellipse at top left, #6c459335, transparent 75%);
+}
+.seasonHeader h2 {
+  font-family: Cinzel, Georgia, serif;
+  font-size: clamp(1.45rem, 3vw, 2.6rem);
+  line-height: 1.16;
+}
+.seasonDates {
+  color: var(--dim);
+  margin-top: 0.25rem;
+  font-size: 0.83rem;
+}
+.seasonActions {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: end;
+  justify-content: end;
+  gap: 0.42rem;
+}
+.seasonActions time {
+  grid-column: 1 / -1;
+  text-align: right;
+  color: var(--board-reward);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.87rem;
+}
+.seasonExperience {
+  grid-column: 1 / -1;
+}
+.seasonExperience .progress {
+  margin: 0.4rem 0 0;
+}
+.seasonExperience b {
+  background: linear-gradient(90deg, #9c6aff, #ffbf88);
+}
+.seasonExperience small {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.seasonBody {
+  display: grid;
+  grid-template-columns: clamp(10rem, 22%, 15.6rem) minmax(0, 1fr);
+}
+.seasonFeature {
+  position: relative;
+  width: 100%;
+  display: grid;
+  gap: 0.25rem;
+  align-content: center;
+  padding: 0.9rem 0.85rem;
+  border-width: 0 1px 0 0;
+  border-color: var(--board-metal);
+  border-radius: 0;
+  background: #35164a2b;
+  text-align: left;
+}
+.seasonFeature img {
+  width: 100%;
+  border-radius: 4px;
+  border: 1px solid #b09ef659;
+}
+.seasonFeature span {
+  color: var(--board-reward);
+  font-size: 0.78rem;
+}
+.seasonFeature strong {
+  font-family: Cinzel, Georgia, serif;
+  font-size: clamp(0.99rem, 1.75vw, 1.35rem);
+}
+.rewardTrack {
+  min-width: 0;
+  padding: 0.6rem 0.65rem 0.45rem;
+}
+.trackTools .actions {
+  gap: 0.2rem;
+}
+.trackTools button {
+  min-height: 2.55rem;
+  padding-inline: 0.6rem;
+  font-size: 0.8rem;
+}
+.rail-scroll {
+  margin: 0.55rem 0 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.rail-track {
+  min-height: 12.2rem;
+  position: relative;
+  background: linear-gradient(90deg, #8066b45c, #b67a5e55 65%, #7f63c24a) 0 1.36rem / 100% 1px no-repeat;
+}
+.rail-tile {
+  position: absolute;
+  inset: 0 auto 0 0;
+  padding-inline: 0.24rem;
+  text-align: center;
+}
+.rail-level {
+  position: relative;
+  display: block;
+  padding: 0.65rem 0.15rem 0.5rem;
+  z-index: 0;
+  letter-spacing: 0.035em;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+.rail-level::after {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%) rotate(45deg);
+  width: 0.32rem;
+  height: 0.32rem;
+  background: #beaceb;
+  content: '';
+}
+.rail-button {
+  display: grid;
+  grid-template-rows: 5rem minmax(1.05rem, 1fr) auto;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 8.85rem;
+  gap: 0.2rem;
+  padding: 0.32rem 0.35rem;
+  background: #141c32;
+  border-radius: 4px;
+  border-color: #3c4260;
+  text-align: center;
+  font-size: 0.8rem;
+}
+.rail-button b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.1;
+  overflow: hidden;
+}
+.rail-button small {
+  color: var(--dim);
+  font-size: 0.72rem;
+}
+.rail-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  border: 1px solid #8bb9ef29;
+  background: radial-gradient(ellipse at 50% 35%, #365c8555, #0a1123);
+}
+.rail-icon img {
+  width: min(4.25rem, 100%);
+  height: 4.25rem;
+  object-fit: contain;
+}
+.rail-icon strong {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.12rem;
+  font-variant-numeric: tabular-nums;
+}
+.rail-button.Locked .rail-icon img {
+  opacity: 0.65;
+}
+.rail-button.Available {
+  border-color: #ffc883;
+  background: #43384a;
+}
+.rail-button.Available small {
+  color: var(--board-reward);
+}
+.rail-button.Claimed small {
+  color: #a8edc9;
+}
+.rail-exclusive,
+.rail-button.milestone {
+  border-color: #ad81ec8a;
+}
+.rail-exclusive .rail-icon img {
+  width: 100%;
+}
+[data-page='quests'] #page {
+  max-width: 67rem;
+}
+.questBoard {
+  height: auto;
+  display: grid;
+  grid-template-columns: minmax(12rem, 26%) minmax(0, 1fr);
+  flex: 0 0 auto;
+}
+.questHeader {
+  grid-column: 1 / -1;
+  padding: 0.85rem 1.1rem;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--board-metal);
+  background: #141d34;
+  font-variant-numeric: tabular-nums;
+}
+.questHeader strong,
+.questStreak b {
+  display: block;
+  font-size: 1.07rem;
+}
+.questHeader small,
+.questStreak small {
+  color: #c5cee5;
+}
+.questStreak {
+  color: #ffbd84;
+  text-align: right;
+}
+.questList {
+  min-width: 0;
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem;
+}
+.questRow {
+  justify-content: stretch;
+  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.28rem 0.65rem;
+  padding: 0.52rem 0.67rem;
+  min-height: 3.7rem;
+  border-radius: 4px;
+  background: linear-gradient(105deg, #131f37, #10182b);
+}
+.questRow span {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.12rem 0.7rem;
+}
+.questRow b {
+  font-weight: 640;
+}
+.questRow small {
+  color: #cad8f0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.questRow > i {
+  font-size: 0.81rem;
+  color: var(--board-light);
+}
+.questRow > .progress {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.questRow .progress b {
+  background: #8bcaff;
+}
+.questRow.selected {
+  border-color: #77abdd;
+  background: linear-gradient(120deg, #19304c, #111c33);
+  color: #fff;
+}
+.questListFoot {
+  padding-inline: 0.25rem;
+  color: var(--dim);
+}
+.questDetail {
+  display: flex;
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 0.7rem;
+  border-right: 1px solid var(--board-metal);
+  background: #11192c;
+}
+.questDetail h3 {
+  font-weight: 670;
+  font-size: 1.1rem;
+  line-height: 1.18;
+}
+.questDetail .kicker {
+  margin-top: 0.22rem;
+}
+.questControls {
+  margin-top: auto;
+  display: grid;
+  gap: 0.42rem;
+}
+.questDetail .payout {
+  margin: 0;
+}
+@media (max-width: 1100px) {
+  #nav button {
+    min-width: 0;
+  }
+}
+@media (max-width: 700px) {
+  .storageBoard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .storagePreview {
+    display: none;
+  }
+  .storageScroll {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.35rem), 1fr));
+    padding: 0.4rem;
+    gap: 0.34rem;
+  }
+  .copyTile {
+    min-height: 4.85rem;
+  }
+  .questBoard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .questDetail,
+  .questList {
+    grid-column: 1;
+  }
+  .questList {
+    grid-row: 2;
+  }
+  .questDetail {
+    grid-row: 3;
+    border: solid var(--board-metal);
+    border-width: 1px 0 0;
+  }
+  .questControls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .questRow {
+    min-height: 3.3rem;
+  }
+  [data-page='pass'] #page,
+  [data-page='quests'] #page {
+    justify-content: flex-start;
+  }
+  .seasonHeader {
+    padding: 0.75rem 0.65rem;
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+  .seasonActions {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    justify-content: start;
+    align-items: center;
+  }
+  .seasonActions time {
+    grid-column: auto;
+    text-align: left;
+    font-size: 0.78rem;
+  }
+  .seasonActions button {
+    padding-inline: 0.43rem;
+    font-size: 0.76rem;
+  }
+  .seasonFeature {
+    border-width: 0 0 1px;
+    grid-template-columns: min(31vw, 8.75rem) 1fr;
+    grid-template-rows: 1fr 1fr;
+    padding: 0.43rem 0.65rem;
+    column-gap: 0.6rem;
+  }
+  .seasonFeature img {
+    grid-row: 1 / -1;
+    align-self: center;
+  }
+  .seasonFeature span {
+    align-self: end;
+  }
+  .seasonBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rewardTrack {
+    padding: 0.45rem 0.4rem 0.2rem;
+  }
+  .trackTools button {
+    padding-inline: 0.42rem;
+  }
+}
+@media (max-width: 425px) {
+  body #nav button {
+    font-size: 0.63rem;
+    padding-inline: 0;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  [data-page='pass'] #page,
+  [data-page='quests'] #page {
+    justify-content: flex-start;
+  }
+  .storageBoard {
+    min-height: 11rem;
+  }
+  .seasonHeader {
+    padding: 0.5rem 0.66rem;
+    row-gap: 0.38rem;
+  }
+  .seasonHeader h2 {
+    font-size: 1.25rem;
+  }
+  .rail-track {
+    min-height: 10.65rem;
+  }
+  .rail-button {
+    height: 7.85rem;
+    grid-template-rows: 4.3rem 1fr auto;
+  }
+}

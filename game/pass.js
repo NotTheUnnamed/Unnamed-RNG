@@ -61,7 +61,8 @@ export function reward(number, level) {
   return { level, items, pack, milestone, exclusive: level === 200 }
 }
 export function grant(s, items, times = 1) {
-  for (const [key, n] of Object.entries(items)) s.potions[key] = (s.potions[key] || 0) + n * times
+  for (const [key, n] of Object.entries(items))
+    s.potions[key] = Math.min(Number.MAX_SAFE_INTEGER, (s.potions[key] || 0) + n * times)
 }
 // The claim cursor covers a contiguous prefix. Apply complete overflow cycles
 // in one operation even after a very long absence.
@@ -74,7 +75,7 @@ export function claim(s, through = levelOf(s.pass.xp)) {
     if (i === 200) {
       s.completions++
       s.owned[passId] = 1
-      s.discoveries[passId] ??= { roll: s.rolls, luck: 1 }
+      s.discoveries[passId] ??= { roll: s.rolls, luck: 1, time: s.clock }
     }
   }
   const start = Math.max(201, p.claimed + 1)

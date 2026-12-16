@@ -4,6 +4,16 @@ import { calendar, seasonAt } from './calendar.js'
 import { grant, claim, transition } from './pass.js'
 import { compile, sample, integer } from './rng.js'
 import { validSetting, presets } from './preferences.js'
+import {
+  DAY,
+  utcDay,
+  markQuest,
+  markQuestRoll,
+  claimQuest,
+  rerollQuest,
+  reconcileDay,
+} from './quests.js'
+import { stockAbility } from './stock.js'
 
 const vault = new Set(['under100k', 'under1m', 'transcendent', 'special', 'theDescended', 'goodOldDays'])
 const milestone = (key) => achievements.filter((a) => a[key]).sort((a, b) => a[key] - b[key])
@@ -16,13 +26,14 @@ const single = new Map(
 )
 export const tier = (s, defs) => defs.find((x) => s.achievements.includes(x.name))?.value || 0
 export function modifiers(s) {
-  const m = { luck: 0, speed: 0, descendent: false }
+  const m = { luck: 0, speed: 0, potionLuck: 0, descendent: false }
   if (!s.paused) {
     m.luck = tier(s, luckTiers)
     m.speed = tier(s, speedTiers)
     for (const id in s.effects) {
       const p = brews.get(id)
       m[p.type] += p.effectPercent
+      if (p.type === 'luck') m.potionLuck += p.effectPercent
       if (id === 'descendentPotion') m.descendent = true
     }
   }
@@ -33,8 +44,11 @@ export function ingredients(s, p) {
   const result = []
   for (const [key, n] of Object.entries(p.craftCost?.classes || {})) {
     const r = groups.get(key)
-    const usable = r.entries.filter((t) => !s.favorites.includes(t.id) && s.equipped !== t.id)
-    result.push({ name: r.name, n, have: usable.reduce((v, t) => v + (s.owned[t.id] || 0), 0), usable })
+    const usable = s.stock
+      ? r.entries.filter((t) => stockAbility(s, t.id) > 0)
+      : r.entries.filter((t) => !s.favorites.includes(t.id) && s.equipped !== t.id)
+    const have = usable.reduce((v, t) => v + (s.stock ? stockAbility(s, t.id) : s.owned[t.id] || 0), 0)
+    result.push({ name: r.name, n, have, usable })
   }
   for (const [id, n] of Object.entries(p.craftCost?.potions || {}))
     result.push({ id, name: brews.get(id).name, n, have: s.potions[id] || 0 })
@@ -63,8 +77,9 @@ function pickup(now, config) {
   return { at: now + config.minDelayMs + integer(config.maxDelayMs - config.minDelayMs) }
 }
 export class Engine {
-  constructor(state) {
+  constructor(state, onCopy) {
     const s = (this.s = state)
+    this.onCopy = onCopy
     this.notes = []
     this.results = []
     this.playing = false
@@ -72,6 +87,7 @@ export class Engine {
     this.drops = []
     this.calendar = calendar(s.clock)
     this.end = seasonAt(s.clock).end
+    this.dayEnd = (s.daily.day + 1) * DAY
     this.unlocked = new Set(s.achievements)
     this.eventBuckets = new Set()
     this.eventCount = 0
@@ -144,7 +160,17 @@ export class Engine {
   }
   move(t) {
     const s = this.s
-    if (this.playing) s.playMs += t - s.clock
+    const elapsed = t - s.clock
+    const questTime = this.playing && (!this.hidden || this.running)
+    if (this.playing) s.playMs += elapsed
+    if (t >= this.dayEnd) {
+      if (questTime) this.quest('online', Math.max(0, this.dayEnd - s.clock))
+      const day = utcDay(t)
+      const rewards = reconcileDay(s, day)
+      if (rewards) this.note('Daily quest rewards collected')
+      this.dayEnd = (day + 1) * DAY
+      if (questTime) this.quest('online', t - day * DAY)
+    } else if (questTime) this.quest('online', elapsed)
     s.clock = t
     if (t >= this.end) {
       transition(s, t)
@@ -161,22 +187,34 @@ export class Engine {
     this.badges()
     this.collect()
   }
+  quest(metric, amount) {
+    if (amount && markQuest(this.s.daily, metric, amount)) this.note('Daily quests complete')
+  }
   expire(id) {
     delete this.s.effects[id]
     this.note(brews.get(id).name + ' expired', 'buffs')
   }
-  roll(t, auto) {
+  roll(t, auto, forced = null) {
     const s = this.s,
       m = this.m
-    const { id, r } = sample(this.table, ++s.rolls, m.descendent)
+    const number = ++s.rolls
+    const { id, r } = forced || sample(this.table, number, m.descendent)
+    if (markQuestRoll(s.daily, r, auto, m)) this.note('Daily quests complete')
     const first = !s.discoveries[id],
       luck = 1 + m.luck / 100
     const saved =
       first || s.favorites.includes(id) || (!s.discard.includes(r.bucket) && r.rank >= s.settings.skip)
-    if (first) s.discoveries[id] = { roll: s.rolls, luck }
+    if (first) s.discoveries[id] = { roll: s.rolls, luck, time: t }
     if (saved) {
       s.owned[id] = (s.owned[id] || 0) + 1
-      if (first && s.settings.autoEquip) s.equipped = id
+      const serial = this.onCopy?.(id, { roll: s.rolls, luck, time: t })
+      if (first && s.settings.autoEquip) {
+        s.equipped = id
+        if (s.stock) {
+          s.stock.equipped = serial
+          s.stock.equippedLocked = false
+        }
+      }
       this.inventory(r, 1)
     }
     if (!s.buckets.includes(r.bucket)) {
@@ -263,6 +301,24 @@ export class Engine {
           if (s.auto) s.next = Math.max(s.next, t)
         }
         break
+      case 'questClaim':
+        if (value === s.daily.day && claimQuest(s, Number(id))) this.note('Quest reward collected')
+        break
+      case 'questAll':
+        if (value === s.daily.day) {
+          let total = 0
+          for (let i = 0; i < s.daily.slots.length; i++) if (claimQuest(s, i)) total++
+          if (total) this.note('Quest rewards collected')
+        }
+        break
+      case 'questReroll':
+        if (
+          value?.day === s.daily.day &&
+          s.daily.slots[Number(id)]?.id === value.key &&
+          rerollQuest(s.daily, Number(id))
+        )
+          this.note('Quest replaced')
+        break
       case 'claim':
         if (id === s.pass.number) {
           const n = claim(s, value)
@@ -321,6 +377,8 @@ export class Engine {
       case 'use':
         if (!p || !Number.isSafeInteger(value) || value < 1 || !(s.potions[id] >= value)) break
         s.potions[id] -= value
+        this.quest(p.type === 'luck' ? 'luckPotion' : 'speedPotion', value)
+        this.quest('mixed', value)
         {
           const b = (s.effects[id] ??= { end: s.paused || t, uses: 0 })
           b.end = Math.min(Number.MAX_SAFE_INTEGER, b.end + p.durationSeconds * 1000 * value)

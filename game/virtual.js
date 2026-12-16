@@ -93,3 +93,101 @@ export class WindowList {
     }
   }
 }
+
+// One horizontal rail with a bounded local origin, even during overflow.
+export class RewardRail {
+  constructor(scroller, render) {
+    this.box = scroller
+    this.track = scroller.firstElementChild
+    this.render = render
+    this.origin = 0
+    this.cards = new Map()
+    this.draw = this.draw.bind(this)
+    this.box.addEventListener('scroll', this.draw, { passive: true })
+    this.box.addEventListener('keydown', this.onKey)
+    this.observer = new ResizeObserver(() => this.resize())
+    this.observer.observe(scroller)
+  }
+  onKey = (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.target !== this.box) return
+    event.preventDefault()
+    this.step(event.key === 'ArrowLeft' ? -1 : 1)
+  }
+  destroy() {
+    this.observer.disconnect()
+    this.box.removeEventListener('keydown', this.onKey)
+    this.box.removeEventListener('scroll', this.draw)
+  }
+  set(count, start) {
+    this.count = count
+    this.resize()
+    if (start !== undefined) this.jump(start)
+  }
+  resize() {
+    if (!this.count) return
+    const start = this.origin + (this.stepSize ? Math.floor(this.box.scrollLeft / this.stepSize) : 0)
+    const size = Math.min(
+      195,
+      Math.max(105, this.box.clientWidth / (this.box.clientWidth < 500 ? 2.8 : 5.4)),
+    )
+    const changed = this.stepSize !== size
+    this.stepSize = size
+    this.limit = Math.min(this.count, 8400)
+    this.track.style.width = this.limit * size + 'px'
+    if (changed) this.jump(start)
+    else this.draw()
+  }
+  jump(index) {
+    const target = Math.max(0, Math.min(this.count - 1, index))
+    this.origin = Math.max(0, Math.min(this.count - this.limit, target - 4200))
+    this.box.scrollLeft = (target - this.origin) * this.stepSize
+    this.draw()
+  }
+  step(dir) {
+    this.box.scrollBy({
+      left: dir * Math.max(this.stepSize, this.box.clientWidth - this.stepSize),
+      behavior: document.body.classList.contains('reduced') ? 'instant' : 'smooth',
+    })
+  }
+  draw() {
+    if (!this.stepSize) return
+    const size = this.stepSize
+    const index = Math.floor(this.box.scrollLeft / size)
+    const offset =
+      index < 16 && this.origin > 0
+        ? -Math.min(this.origin, 4200)
+        : index > this.limit - 16 && this.origin + this.limit < this.count
+          ? Math.min(4200, this.count - this.limit - this.origin)
+          : 0
+    if (offset) {
+      this.origin += offset
+      this.box.scrollLeft -= offset * size
+      return this.draw()
+    }
+    const first = this.origin + Math.max(0, index - 2)
+    const last = this.origin + Math.min(this.limit, index + Math.ceil(this.box.clientWidth / size) + 3)
+    for (const [i, node] of this.cards)
+      if (i < first || i >= last) {
+        node.remove()
+        this.cards.delete(i)
+      }
+    for (let i = first; i < last; i++) {
+      let node = this.cards.get(i)
+      if (!node) {
+        node = document.createElement('div')
+        node.className = 'rail-tile'
+        this.cards.set(i, node)
+        // Index order also determines keyboard navigation through the rail.
+        this.track.insertBefore(node, this.cards.get(i + 1) || null)
+      }
+      node.style.transform = 'translateX(' + (i - this.origin) * size + 'px)'
+      node.style.width = size + 'px'
+      const html = this.render(i + 1)
+      if (html !== node.source) {
+        const active = node.contains(document.activeElement)
+        node.innerHTML = node.source = html
+        if (active) node.querySelector('button').focus({ preventScroll: true })
+      }
+    }
+  }
+}

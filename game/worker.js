@@ -1,17 +1,21 @@
-import { Engine } from './engine.js'
+import { Engine, ingredients } from './engine.js'
 import { Store } from './storage.js'
+import { Stock, importStock, stockAbility } from './stock.js'
 import { decode, validate } from './save.js'
-import { passId } from './pass.js'
+import { brews } from './catalog.js'
+import { grant, passId } from './pass.js'
+import { mergeDaily } from './quests.js'
 
 const store = new Store()
 let game,
+  stock,
   timer,
   lastEvent,
   offset = 0,
   chain = Promise.resolve(),
   stopped = false
-// Wall time includes sleep. A monotonic lower bound prevents a backward
-// clock adjustment from freezing the cooldown or reopening a season.
+// Wall time includes sleep. A monotonic lower bound protects settled periods
+// and cooldowns against backwards clock adjustments.
 let reference = 0,
   mark = performance.now()
 function clock() {
@@ -36,6 +40,7 @@ function enqueue(msg) {
     .catch(stop)
 }
 self.onmessage = ({ data }) => enqueue(data)
+
 function schedule() {
   clearTimeout(timer)
   const s = game.s
@@ -43,12 +48,108 @@ function schedule() {
   const until = Math.min(
     game.calendar.next,
     game.end,
+    game.dayEnd,
     game.expiry,
     ...game.drops.map((x) => x.until || x.at),
   )
   timer = setTimeout(() => enqueue({ type: 'tick' }), Math.max(5, Math.min(delay, until - clock())))
 }
-
+function create(state, slot) {
+  const inventory = new Stock(state, store, slot)
+  inventory.rebuild()
+  const engine = new Engine(state, (id, copy) => inventory.add(id, copy))
+  return [engine, inventory]
+}
+async function commit(options) {
+  stock.keepSeasoned()
+  await stock.flush()
+  await store.write(game.s, stock.updates(), options)
+  stock.committed()
+}
+async function loadProgress(msg, now) {
+  const type = msg.type
+  const raw = type === 'restore' ? await store.get('backup') : msg.value
+  let envelope
+  if (type === 'import' && raw.trimStart().startsWith('{')) {
+    // Ordinary and early-v2 saves are still accepted.
+    const data = JSON.parse(raw)
+    if (data?.format === 'unnamed-rng/2-collection') envelope = data
+  }
+  const restored = await decode(envelope ? envelope.save : raw, now, true)
+  if (restored.clock > now + 300000) throw Error('Save is ahead of the clock. Check device time.')
+  const portable = envelope ? importStock(restored, envelope.stock) : []
+  if (type === 'import' && !envelope && restored.stock) {
+    // A core-only v2 snapshot has no acquisition archive. Retain its counts.
+    delete restored.stock
+  }
+  const current = game.s
+  restored.bundles = [...new Set([...restored.bundles, ...current.bundles])]
+  restored.goodbye ||= current.goodbye
+  restored.auto = false
+  const source = type === 'restore' && restored.stock ? store.slots.backup : 'empty'
+  const [next, incoming] = create(restored, source)
+  next.advance(now)
+  restored.daily = mergeDaily(current.daily, restored.daily)
+  if (current.pass.number === restored.pass.number && current.pass.claimed > restored.pass.claimed) {
+    restored.pass.claimed = current.pass.claimed
+    restored.pass.xp = Math.max(restored.pass.xp, current.pass.xp)
+  }
+  if (current.completions) {
+    restored.completions = Math.max(restored.completions, current.completions)
+    restored.owned[passId] = 1
+    restored.discoveries[passId] ??= current.discoveries[passId]
+  }
+  next.playing = game.playing
+  next.hidden = game.hidden
+  next.note('Save restored. Auto Roll is paused.')
+  incoming.keepSeasoned()
+  await incoming.flush()
+  validate(restored)
+  await store.write(restored, [...portable, ...incoming.updates()], {
+    replace: source,
+    imported: type === 'import',
+  })
+  incoming.committed()
+  game = next
+  stock = incoming
+}
+async function craft(id) {
+  const potion = brews.get(id)
+  if (!potion?.craftCost) return
+  const costs = ingredients(game.s, potion)
+  if (costs.some((c) => c.n > c.have)) return game.note('Missing ingredients')
+  // Fold any rolls due before this craft into the snapshot first.
+  if (stock.pending.size) await commit()
+  for (const c of costs) {
+    if (c.id) game.s.potions[c.id] -= c.n
+    else {
+      let left = c.n
+      for (const t of c.usable) {
+        const take = Math.min(left, stockAbility(game.s, t.id))
+        if (take > 0) left -= await stock.consume(t.id, take)
+        if (!left) break
+      }
+      if (left) throw Error('Inventory records do not match this recipe. Retry to reopen your save.')
+    }
+  }
+  grant(game.s, { [id]: 1 })
+  game.recount()
+  game.note('Crafted ' + potion.name)
+}
+async function alterCopy(msg) {
+  const { type, id, value } = msg
+  if (type === 'copyEquip' && id === null) {
+    stock.equip(null, null, false)
+    return
+  }
+  if (!Number.isSafeInteger(value) || value < 0 || !Object.hasOwn(stock.meta.heads, id)) return
+  await stock.flush()
+  const copy = await stock.copy(id, value)
+  if (!copy) return game.note('Copy no longer in storage')
+  if (type === 'copyLock') await stock.lock(id, value)
+  if (type === 'copyEquip') stock.equip(id, value, copy.locked)
+  if (type === 'copyDiscard' && (await stock.discard(id, value))) game.recount()
+}
 async function step(msg) {
   const { type } = msg
   if (type === 'init') {
@@ -56,61 +157,49 @@ async function step(msg) {
     offset = msg.offset || 0
     const s = await store.open(msg.legacy, clock())
     reference = Math.max(reference, s.clock)
-    game = new Engine(s)
+    ;[game, stock] = create(s)
     game.hidden = msg.hidden
+    if (stock.initial) await commit({ fresh: true })
   }
   if (type === 'time') offset = msg.offset
   const now = Math.max(game.s.clock, clock())
   const previous = game.s.rolls,
     completed = game.s.completions
-  while (!game.advance(now)) await yieldTask()
+  while (!game.advance(now)) {
+    await commit()
+    await yieldTask()
+  }
+  let wrote = false
   if (type === 'import' || type === 'restore') {
     try {
-      const raw = type === 'restore' ? await store.get('backup') : msg.value
-      const restored = await decode(raw, now, true)
-      if (restored.clock > now + 300000) throw Error('Save is ahead of the clock. Check device time.')
-      // Restores replace progress, but a final claim can never be re-opened.
-      restored.bundles = [...new Set([...restored.bundles, ...game.s.bundles])]
-      restored.goodbye ||= game.s.goodbye
-      restored.auto = false
-      const next = new Engine(restored)
-      next.advance(now)
-      const current = game.s
-      if (current.pass.number === restored.pass.number && current.pass.claimed > restored.pass.claimed) {
-        restored.pass.claimed = current.pass.claimed
-        restored.pass.xp = Math.max(restored.pass.xp, current.pass.xp)
-      }
-      if (current.completions) {
-        restored.completions = Math.max(restored.completions, current.completions)
-        restored.owned[passId] = 1
-        restored.discoveries[passId] ??= current.discoveries[passId]
-      }
-      next.playing = game.playing
-      next.hidden = game.hidden
-      next.note('Save restored. Auto Roll is paused.')
-      validate(next.s)
-      game = next
+      if (stock.pending.size) await commit()
+      await loadProgress(msg, now)
+      wrote = true
     } catch (e) {
       game.note('Import failed · ' + e.message)
       msg.type = 'invalid'
     }
-  } else game.action(msg)
+  } else if (type === 'craft') await craft(msg.id)
+  else if (['copyEquip', 'copyLock', 'copyDiscard'].includes(type)) await alterCopy(msg)
+  else if (!['equip', 'remove'].includes(type)) game.action(msg)
+
   const s = game.s
   const changed = previous !== s.rolls
   const important =
-    type !== 'tick' || changed || game.notes.length || s.announcement || game.key !== lastEvent
+    (type !== 'tick' && type !== 'stockQuery') ||
+    changed ||
+    game.notes.length ||
+    s.announcement ||
+    game.key !== lastEvent
   lastEvent = game.key
-  if (important || game.playing || !store.last) {
-    await store.write(
-      s,
-      type === 'backup' ? true : ['import', 'restore'].includes(msg.type) ? 'before' : false,
-    )
-  }
+  if (!wrote && (important || (game.playing && type !== 'stockQuery') || !store.last))
+    await commit({ backup: type === 'backup' })
   if (type === 'backup') game.note('Backup saved on this device')
-  if (type === 'export') postMessage({ file: store.last })
+  if (type === 'export') postMessage({ file: await store.export() })
+  if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value), query: msg.id })
   if (s.completions > completed && type !== 'import' && type !== 'restore')
     game.results.push({ id: passId, first: true, roll: s.rolls })
-  if (important || game.playing) {
+  if (important || (game.playing && type !== 'stockQuery'))
     postMessage({
       state: s,
       kind: msg.type,
@@ -120,7 +209,6 @@ async function step(msg) {
       results: game.results,
       changed,
     })
-  }
   game.notes = []
   game.results = []
   schedule()

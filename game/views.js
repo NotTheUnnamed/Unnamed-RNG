@@ -11,8 +11,8 @@ import {
 } from './catalog.js'
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
 import { ingredients, tier } from './engine.js'
-import { byEvent, date, remaining, roman, season, countdown } from './calendar.js'
-import { levelOf, xpFor, reward, passId } from './pass.js'
+import { byEvent, date, remaining, roman, countdown } from './calendar.js'
+import { levelOf, xpFor, reward } from './pass.js'
 import { settings, presets } from './preferences.js'
 
 export const $ = (sel) => document.querySelector(sel)
@@ -57,6 +57,7 @@ export const pages = [
   ['titles', 'layer-group', 'Titles'],
   ['potions', 'flask', 'Potions'],
   ['pass', 'medal', 'Pass'],
+  ['quests', 'clipboard-list', 'Quests'],
   ['stats', 'chart-simple', 'Stats'],
   ['settings', 'gear', 'Settings'],
 ]
@@ -109,9 +110,10 @@ export function available(t, cal) {
   const e = cal.all.find((e) => e.id === r.event)
   return e.name + (e.active ? ' · Active' : ' · Returns ' + date(e.start))
 }
-export function titleView(s) {
+export function titleView(header) {
   return (
-    head('Title inventory', '<span id="completion"></span>') +
+    '<h2 class="workspaceHeading">Title collection</h2>' +
+    header +
     '<div class="filter"><input type="search" aria-label="Search titles" id="search" placeholder="Search titles or rarities" value="' +
     esc(prefs.search) +
     '">' +
@@ -184,7 +186,9 @@ export function titleCard(t, s, cal) {
     n = s.owned[id] || 0
   return btn(
     'title',
-    artImage(t, 'cover') +
+    (s.discoveries[id]
+      ? artImage(t, 'cover')
+      : '<span class="lockedAura" aria-hidden="true">' + icon('lock') + '</span>') +
       '<span class="row">' +
       (s.favorites.includes(id) ? icon('star') : '') +
       (s.equipped === id
@@ -193,7 +197,7 @@ export function titleCard(t, s, cal) {
           ? '×' + num(n)
           : s.discoveries[id]
             ? 'Discovered'
-            : icon('lock') + ' Unowned') +
+            : 'Locked') +
       '</span>' +
       '<span class="ellip">' +
       esc(t.name) +
@@ -213,8 +217,7 @@ export function titleDetails(t, s, cal) {
   const { id, r } = t,
     d = s.discoveries[id],
     n = s.owned[id] || 0,
-    f = s.favorites.includes(id),
-    on = s.equipped === id
+    f = s.favorites.includes(id)
   const note = r.pass
     ? 'Claim level 200 in any season.'
     : r.descended
@@ -226,7 +229,7 @@ export function titleDetails(t, s, cal) {
           ? '. Each of the ' + r.titles.length + ' titles is equally likely after this rarity wins.'
           : '')
   return (
-    artImage(t, 'poster') +
+    (d ? artImage(t, 'poster') : '') +
     '<h3>' +
     label(r) +
     ' · ' +
@@ -243,11 +246,10 @@ export function titleDetails(t, s, cal) {
     '</p>' +
     '<div class="actions">' +
     (n
-      ? btn('equip', on ? 'Unequip' : 'Equip', id, 'gold') +
-        btn('favorite', icon('star') + (f ? 'Unfavorite' : 'Favorite'), id)
+      ? btn('findCopy', 'View in storage', t.name, 'gold') +
+        btn('favorite', icon('star') + (f ? ' Unfavorite' : ' Favorite'), id)
       : '') +
-    (d || r.legacy ? btn('replay', icon('film') + ' Replay', id) : '') +
-    (n && !r.pass && !f && !on ? btn('remove', icon('trash') + ' Discard', id) : '') +
+    (d ? btn('replay', icon('film') + ' Replay', id) : '') +
     '</div>'
   )
 }
@@ -344,7 +346,7 @@ export function potionInfo(s, id, craft) {
     (p.eventExclusive || 'Same potion extends its duration. Different effects add together.') +
     '</small></div></div>' +
     (craft
-      ? '<small>Favorites and equipped titles are protected.</small>' +
+      ? '<small>Locked copies and the equipped copy are protected.</small>' +
         cost
           .map(
             (c) =>
@@ -372,58 +374,6 @@ export function potionInfo(s, id, craft) {
         btn('drink', 'Use potion', id, 'gold', !n) +
         btn('all', 'Use all', id, '', !n) +
         '</div>')
-  )
-}
-export function passView(s) {
-  const p = s.pass,
-    period = season(p.number)
-  return (
-    '<div class="passHero"><div><div class="kicker">Unnamed Pass · Season ' +
-    roman(p.number) +
-    '</div>' +
-    '<h2 id="level"></h2><p class="muted">' +
-    date(period.start) +
-    ' – ' +
-    date(period.end) +
-    ' · 00:00 UTC</p>' +
-    '<span data-until="' +
-    period.end +
-    '"></span>' +
-    progress(0, 'xp') +
-    '<small id="xpText"></small></div>' +
-    btn('title', '<img src="art/seasoned.webp" alt="Seasoned · Level 200">', passId, 'showcase') +
-    '</div>' +
-    '<div class="between actions">' +
-    btn('claimAll', icon('gift') + ' Claim all', '', 'gold') +
-    btn('jump', 'Level 200', 200) +
-    btn('jump', 'My level', 'current') +
-    btn('archive', icon('clock-rotate-left') + ' Seasons') +
-    '</div>' +
-    listBox
-  )
-}
-export function passCard(s, level) {
-  const p = s.pass,
-    award = reward(p.number, level),
-    [id, n] = Object.entries(award.items)[0],
-    brew = brews.get(id)
-  const state = level <= p.claimed ? 'Claimed' : level <= levelOf(p.xp) ? 'Available' : 'Locked'
-  return btn(
-    'preview',
-    '<span class="kicker">Level ' +
-      num(level) +
-      '</span><img loading="lazy" src="' +
-      (award.exclusive ? 'art/seasoned.webp' : item(award.pack?.image || brew.image)) +
-      '" alt="">' +
-      '<b>' +
-      (award.exclusive ? 'Seasoned' : award.pack ? award.pack.name : n + ' × ' + brew.name) +
-      '</b><small>' +
-      icon(state === 'Locked' ? 'lock' : state === 'Claimed' ? 'check' : 'gift') +
-      ' ' +
-      state +
-      '</small>',
-    level,
-    'tile reward ' + state + (award.milestone ? ' milestone' : ''),
   )
 }
 export function passDetails(s, level) {

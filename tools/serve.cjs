@@ -21,7 +21,7 @@ const types = {
   '.gif': 'image/gif',
   '.webm': 'video/webm',
 }
-function server() {
+function server({ fixture = false } = {}) {
   return http.createServer((req, res) => {
     let requestPath
     try {
@@ -40,6 +40,7 @@ function server() {
       (!name.startsWith('art/') &&
         !name.startsWith('game/') &&
         name !== 'index.html' &&
+        name !== 'sw.js' &&
         name !== 'tools/preview.html' &&
         !(original && name.startsWith('files/'))) ||
       name.includes('\\') ||
@@ -48,6 +49,22 @@ function server() {
     )
       return res.writeHead(404).end()
     try {
+      if (fixture && !original && name === 'game/asset-manifest.js') {
+        const files = [
+          'index.html',
+          'game/style.css',
+          'game/boards.css',
+          'game/boot.css',
+          'art/logo.webp',
+          'art/menu-nebula.webp',
+          'art/star.svg',
+          'art/emblem.webp',
+          'art/music/mainEvent3.mp3',
+        ]
+        const entries = files.map((file) => [file, fs.statSync(file).size])
+        const body = 'export const revision="test"; export const entries=' + JSON.stringify(entries)
+        return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(body)
+      }
       const data =
         original && (!name.startsWith('files/') || ['.js', '.css'].includes(ext) || !fs.existsSync(name))
           ? git(name)

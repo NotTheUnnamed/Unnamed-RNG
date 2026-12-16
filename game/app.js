@@ -5,13 +5,17 @@ import { calendar, versionText, remaining, countdown, roman } from './calendar.j
 import { modifiers } from './engine.js'
 import { legacyKeys } from './save.js'
 import { xpFor, levelOf, passId } from './pass.js'
-import { WindowList } from './virtual.js'
+import { WindowList, RewardRail } from './virtual.js'
+import * as boards from './workspaces.js'
 import { Sky, Cinema, Mixer } from './cinema.js'
 import { profile, updateCreator } from './profile.js'
+import { defaults } from './preferences.js'
+import { preload } from './preload.js'
 
 const sky = new Sky($('#dust')),
   audio = new Mixer(),
   cinema = new Cinema($('#movie'), audio)
+audio.configure(defaults)
 const page = $('#page'),
   dialog = $('#modal'),
   loader = $('#loading')
@@ -33,7 +37,15 @@ let uiTimer,
   dialogKey = '',
   lastClock = 0,
   tipIndex = 0
+let titleTab = 'Storage',
+  questSelection = 0,
+  copyRows = [],
+  copySelected = null,
+  copyCursor,
+  copyTimer,
+  stockRequest = 0
 const positions = {}
+const showingStock = () => tab === 'titles' && titleTab === 'Storage'
 const now = () => Math.max(lastClock, Date.now() + offset)
 const tips = [
   'Favorite titles to protect them from crafting.',
@@ -115,6 +127,7 @@ function announce() {
 }
 function progress(p, text) {
   $('#loaded').style.width = p + '%'
+  $('.boot-meter').setAttribute('aria-valuenow', Math.round(p))
   set('#status', text)
 }
 function fail(message) {
@@ -127,7 +140,13 @@ function fail(message) {
   if (dialog.open) dialog.close()
   for (const el of document.querySelectorAll('main section,nav')) el.hidden = true
   loader.hidden = false
+  document.body.classList.add('boot', 'boot-error')
+  $('#warning').hidden = true
+  $('#loadSequence').hidden = false
+  $('#reduceIntro').hidden = true
+  $('#stream').hidden = true
   $('#retry').hidden = false
+  $('#retry').onclick = () => location.reload()
   progress(0, message)
 }
 async function serverTime() {
@@ -191,14 +210,20 @@ function apply() {
   const latest = titles.get(s.history[0]?.id)?.r
   const visible = eq || (!s.auto && o.backgroundArt ? latest : null)
   const base =
-    tab === 'pass' || tab === 'menu'
+    tab === 'pass' || tab === 'quests'
       ? 'celestialchorus'
       : tab === 'potions'
         ? 'ether'
         : tab === 'stats'
           ? 'epic'
           : 'rare'
-  backdrop(tab === 'roll' && visible ? art(visible) : 'art/cards/' + (theme || base) + '.webp')
+  backdrop(
+    tab === 'roll' && visible
+      ? art(visible)
+      : tab === 'menu'
+        ? 'art/menu-nebula.webp'
+        : 'art/cards/' + (theme || base) + '.webp',
+  )
   document.body.classList.toggle('equipped', !!visible && tab === 'roll')
   if (lastSettings !== key) {
     sky.apply(o, cal)
@@ -280,7 +305,14 @@ function openCalendar() {
 }
 function go(next) {
   view?.destroy()
-  if (view) positions[tab] = $('.scroll').scrollTop
+  if (view && $('.scroll')) positions[tab] = $('.scroll').scrollTop
+  clearTimeout(copyTimer)
+  stockRequest++
+  if (next !== 'titles' || !showingStock()) {
+    copyRows = []
+    copySelected = null
+    copyCursor = null
+  }
   view = null
   tab = next
   set('#toast', '')
@@ -299,9 +331,10 @@ function go(next) {
   page.replaceChildren()
   if (!page.hidden) {
     page.innerHTML = {
-      titles: v.titleView,
+      titles: () => (showingStock() ? boards.stockView() : v.titleView(boards.titleNav('Collection'))),
       potions: v.potionView,
-      pass: v.passView,
+      pass: boards.passView,
+      quests: boards.questsView,
       stats: v.statView,
       settings: v.settingsView,
     }[tab](s)
@@ -310,14 +343,28 @@ function go(next) {
         ({
           titles: () => v.titleCard(rows[i], s, cal),
           potions: () => v.potionCard(rows[i], s),
-          pass: () => v.passCard(s, i + 1),
           stats: () => v.statCard(rows[i], s),
         })[tab](),
       )
       refreshList(true)
       if (tab !== 'pass') $('.scroll').scrollTop = positions[tab] || 0
     }
-    if (tab === 'titles')
+    if (tab === 'pass') {
+      view = new RewardRail($('.rail-scroll'), (level) => boards.railCard(s, level))
+      refreshList(true)
+    }
+    if (showingStock()) {
+      requestCopies(copyCursor?.anchor, copyCursor?.back)
+      $('#stockSearch').oninput = (e) => {
+        boards.copyPrefs.search = e.target.value
+        clearTimeout(copyTimer)
+        copyTimer = setTimeout(() => requestCopies(), 160)
+      }
+      $('#stockSort').onchange = (e) => {
+        boards.copyPrefs.sort = e.target.value
+        requestCopies()
+      }
+    } else if (tab === 'titles')
       for (const k of ['search', 'sort', 'filter', 'rarity'])
         $('#' + k).oninput = (e) => {
           prefs[k] = e.target.value
@@ -346,10 +393,59 @@ function refreshList(reset = false) {
     h = 6.5
   } else {
     const level = levelOf(s.pass.xp)
-    view.set(Math.max(200, level + 25), 11, 13.5, reset ? Math.max(0, s.pass.claimed - 1) : undefined)
+    view.set(Math.max(200, level + 25), reset ? Math.max(0, level - 1) : undefined)
     return
   }
   view.set(rows.length, w, h, reset ? 0 : undefined)
+}
+function requestCopies(anchor = null, back = false) {
+  copyCursor = { anchor, back }
+  send('stockQuery', ++stockRequest, { ...boards.copyPrefs, anchor, back })
+}
+function drawCopies() {
+  if (!showingStock()) return
+  const focused = document.activeElement?.matches('.copyTile') && document.activeElement.dataset.id
+  html('#copyList', boards.copyTiles(copyRows, s, copySelected))
+  if (focused) $('#copyList [data-id="' + focused + '"]')?.focus({ preventScroll: true })
+  html('#copyDetail', boards.copyDetail(copySelected, s, cal))
+  if (dialogKey === 'copy' && copySelected)
+    html('#modal > div:last-child', boards.copyDetail(copySelected, s, cal))
+}
+function receiveCopies(data) {
+  if (!showingStock() || stockRequest !== data.query) return
+  const last = copySelected
+  const result = data.inventory
+  copyRows = result.rows
+  copySelected =
+    copyRows.find((row) => row.id === last?.id && row.serial === last?.serial) || copyRows[0]
+  if (
+    dialogKey === 'copy' &&
+    (!last || !copySelected || copySelected.id !== last.id || copySelected.serial !== last.serial)
+  )
+    dialog.close()
+  drawCopies()
+  set('#copyTotal', num(result.total) + (result.total === 1 ? ' copy' : ' copies'))
+  $('[data-do=copyBack]').disabled = !result.before
+  $('[data-do=copyNext]').disabled = !result.after
+}
+function selectCopy(i) {
+  copySelected = copyRows[i]
+  if (!copySelected) return
+  drawCopies()
+  if (matchMedia('(max-width: 700px)').matches)
+    open('copy', 'Stored title', boards.copyDetail(copySelected, s, cal))
+}
+function renderQuests() {
+  if (tab !== 'quests') return
+  const board = $('#questBoard')
+  const button = board.contains(document.activeElement) ? document.activeElement : null
+  const focus = button?.dataset.do
+  const id = button?.dataset.id
+  html('#questBoard', boards.questBoard(s, questSelection))
+  if (focus && !button.isConnected)
+    [...board.querySelectorAll('button')]
+      .find((b) => b.dataset.do === focus && b.dataset.id === id)
+      ?.focus({ preventScroll: true })
 }
 function render() {
   const level = levelOf(s.pass.xp),
@@ -462,14 +558,20 @@ function render() {
     )
   }
   if (tab === 'titles')
-    set('#completion', Object.keys(s.discoveries).length + ' / ' + titles.size + ' discovered')
+    set(
+      '#completion',
+      showingStock()
+        ? num(Object.values(s.owned).reduce((n, x) => n + x, 0)) + ' stored'
+        : Object.keys(s.discoveries).length + ' / ' + titles.size + ' discovered',
+    )
+  renderQuests()
   if (tab === 'potions') {
     set('.pause', s.paused ? 'Resume boosts' : 'Pause boosts')
     html('#activeBuffs', buffs || 'No active potions')
   }
   if (tab === 'pass') {
     set('#level', 'Level ' + num(level) + (level > 200 ? ' · Overflow' : ''))
-    set('#xpText', num(xp) + ' / ' + num(cost) + ' XP to level ' + num(level + 1))
+    set('#xpText', num(xp) + ' / ' + num(cost) + ' XP')
     $('#xp').style.width = pct + '%'
     $('[data-do=claimAll]').disabled = s.pass.claimed >= level
   }
@@ -482,10 +584,21 @@ function receive({ data }) {
   }
   if (data.file) {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([data.file], { type: 'application/json' }))
+    a.href = URL.createObjectURL(
+      data.file instanceof Blob ? data.file : new Blob([data.file], { type: 'application/json' }),
+    )
     a.download = 'Unnamed-RNG-' + new Date().toISOString().slice(0, 10) + '.json'
+    a.hidden = true
+    document.body.append(a)
     a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href)
+      a.remove()
+    }, 2000)
+    return
+  }
+  if (data.inventory) {
+    receiveCopies(data)
     return
   }
   if (!data.state) return
@@ -501,13 +614,15 @@ function receive({ data }) {
     if (tab === 'titles') refreshList()
   }
   apply()
-  if (!old) return
+  if (!old || !loader.hidden) return
   if (seasonChanged || ['import', 'restore'].includes(data.kind)) {
     if (dialog.open) dialog.close()
     cinema.clear()
     $('#stage').dataset.roll = ''
     go(tab)
   }
+  if (showingStock() && ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim'].includes(data.kind))
+    requestCopies(copyCursor?.anchor, copyCursor?.back)
   if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
   if (!document.hidden) {
     if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
@@ -530,7 +645,7 @@ function receive({ data }) {
       s.settings.quality &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     )
-      $('.passHero')?.animate(
+      $('.seasonExperience')?.animate(
         [{ borderColor: '#fff', transform: 'translateY(-4px)' }, { transform: 'none' }],
         500,
       )
@@ -627,8 +742,8 @@ function importFile() {
   input.onchange = async () => {
     const f = input.files[0]
     if (!f) return
-    if (f.size > 50000000) {
-      toast('File exceeds 50 MB')
+    if (f.size > 768000000) {
+      toast('File exceeds 768 MB')
       return
     }
     const value = await f.text()
@@ -658,6 +773,9 @@ document.addEventListener('click', (e) => {
   switch (action) {
     case 'close':
       dialog.close()
+      break
+    case 'terminal':
+      toggleTerminal()
       break
     case 'focus':
       document.body.classList.toggle('focus')
@@ -715,10 +833,9 @@ document.addEventListener('click', (e) => {
       auto()
       break
     case 'unlock':
-    case 'equip':
     case 'favorite':
     case 'craft':
-      send(action, action === 'equip' && s.equipped === id ? null : id)
+      send(action, id)
       dialog.close()
       break
     case 'pickup':
@@ -746,12 +863,75 @@ document.addEventListener('click', (e) => {
       cinema.blocked = false
       cinema.enqueue(titles.get(id))
       break
-    case 'remove':
-      confirmAction(
-        'Discard one copy?',
-        esc(titles.get(id).name) + ' will remain in your discovery log.',
-        () => send('remove', id),
+    case 'titleTab':
+      titleTab = id
+      go('titles')
+      break
+    case 'findCopy':
+      dialog.close()
+      titleTab = 'Storage'
+      boards.copyPrefs.search = id
+      copyCursor = null
+      go('titles')
+      break
+    case 'copyDetail':
+      selectCopy(Number(id))
+      break
+    case 'copyScope':
+      boards.copyPrefs.scope = id
+      copyCursor = null
+      go('titles')
+      break
+    case 'copyFilter':
+      boards.copyPrefs.locked = !boards.copyPrefs.locked
+      b.setAttribute('aria-pressed', boards.copyPrefs.locked)
+      requestCopies()
+      break
+    case 'copyNext':
+    case 'copyBack':
+      requestCopies(action === 'copyBack' ? copyRows[0] : copyRows.at(-1), action === 'copyBack')
+      $('#copyList').scrollTop = 0
+      break
+    case 'copyRefresh':
+      requestCopies()
+      break
+    case 'copyEquip':
+    case 'copyLock': {
+      const copy = copySelected
+      if (!copy) break
+      const equipped = s.equipped === copy.id && s.stock.equipped === copy.serial
+      send(action, action === 'copyEquip' && equipped ? null : copy.id, copy.serial)
+      break
+    }
+    case 'copyDiscard': {
+      const copy = copySelected
+      if (copy)
+        confirmAction(
+          'Discard this copy?',
+          esc(titles.get(copy.id).name) + ' will stay in your collection.',
+          () => send('copyDiscard', copy.id, copy.serial),
+        )
+      break
+    }
+    case 'questSelect':
+      questSelection = Number(id)
+      renderQuests()
+      clocks()
+      break
+    case 'questClaim':
+    case 'questAll':
+      send(action, id, s.daily.day)
+      break
+    case 'questReroll': {
+      const { day, slots } = s.daily
+      const index = Number(id)
+      confirmAction('Reroll this quest?', 'The new quest starts at zero progress.', () =>
+        send(action, id, { day, key: slots[index].id }),
       )
+      break
+    }
+    case 'railStep':
+      view?.step(id === 'back' ? -1 : 1)
       break
     case 'layout':
       prefs.list = !prefs.list
@@ -861,7 +1041,30 @@ document.addEventListener('input', (e) => {
     send('setting', a.dataset.set, a.type === 'checkbox' ? a.checked : Number(a.value))
 })
 document.addEventListener('keydown', (e) => {
-  if (!s || e.repeat || dialog.open || cinema.current || e.ctrlKey || e.altKey || e.metaKey) return
+  if (
+    !s ||
+    !loader.hidden ||
+    e.defaultPrevented ||
+    e.repeat ||
+    dialog.open ||
+    cinema.current ||
+    $('#terminalHelp').open ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey
+  )
+    return
+  const editing = e.target.closest?.('input, textarea, select, [contenteditable]')
+  if ((e.code === 'Backquote' || e.key === '`') && !editing) {
+    e.preventDefault()
+    toggleTerminal()
+    return
+  }
+  if (terminal?.opened) {
+    if (e.key === 'Escape') terminal.expanded ? terminal.setSize(false) : terminal.close()
+    return
+  }
+  if (editing) return
   if (e.key === 'Escape') {
     if (document.body.classList.contains('focus')) {
       document.body.classList.remove('focus')
@@ -911,11 +1114,108 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
+function introChoice() {
+  const reduced = $('#bootReduced')
+  reduced.onchange = () => {
+    reduced.dataset.changed = 'true'
+  }
+  return new Promise((resolve) => {
+    const finish = (skip) => {
+      $('#warning').hidden = true
+      $('#loadSequence').hidden = false
+      document.body.classList.toggle('skip-intro', skip || reduced.checked)
+      $('#reduceIntro').hidden = skip || reduced.checked
+      $('#reduceIntro').onclick = () => {
+        document.body.classList.add('skip-intro')
+        $('#reduceIntro').hidden = true
+      }
+      audio.fadeInMenu()
+      resolve(reduced.checked)
+    }
+    $('#loadStart').onclick = () => finish(false)
+    $('#loadSkip').onclick = () => finish(true)
+  })
+}
+
+async function loadAssets() {
+  while (true) {
+    const controller = new AbortController()
+    try {
+      await preload((status) => {
+        const { loaded, total, complete, count, phase } = status
+        const pct = (100 * loaded) / total
+        progress(pct, phase)
+        set(
+          '#loadCount',
+          num(complete) +
+            ' / ' +
+            num(count) +
+            ' · ' +
+            Math.round(loaded / 1_000_000) +
+            ' / ' +
+            Math.round(total / 1_000_000) +
+            ' MB',
+        )
+      }, controller.signal)
+      progress(100, 'All assets ready')
+      return
+    } catch (e) {
+      controller.abort()
+      progress(0, e.message || 'The asset cache could not be prepared.')
+      $('#reduceIntro').hidden = true
+      document.body.classList.add('boot-error')
+      const retry = $('#retry'),
+        stream = $('#stream')
+      const choice = await new Promise((resolve) => {
+        retry.hidden = stream.hidden = false
+        retry.onclick = () => resolve(true)
+        stream.onclick = () => resolve(false)
+        retry.focus()
+      })
+      retry.hidden = stream.hidden = true
+      document.body.classList.remove('boot-error')
+      if (!choice) return
+    }
+  }
+}
+
+let terminal, terminalLoading
+async function toggleTerminal() {
+  if (terminal?.opened) {
+    terminal.close()
+    return
+  }
+  if (!terminalLoading) {
+    terminalLoading = import('./terminal.js')
+      .then(({ Terminal }) => {
+        terminal = new Terminal({
+          now,
+          status: () =>
+            num(s.rolls) +
+            ' rolls · Season ' +
+            roman(s.pass.number) +
+            '\n' +
+            (cal.active.map((e) => e.name).join(' · ') || 'No annual event'),
+          preview: (title) => {
+            dialog.close()
+            cinema.blocked = false
+            cinema.enqueue(title)
+          },
+        })
+      })
+      .catch((e) => {
+        terminalLoading = null
+        toast(e.message)
+      })
+  }
+  await terminalLoading
+  terminal?.open()
+}
 async function start() {
   $('#nav').innerHTML = v.nav
   $('[data-do=full]').hidden = !document.fullscreenEnabled
   clocks()
-  const showTip = () => set('#tip', tips[tipIndex++ % tips.length])
+  const showTip = () => set('#tip', s?.settings.tips === false ? '' : tips[tipIndex++ % tips.length])
   showTip()
   const tipsTimer = setInterval(showTip, 3500)
   try {
@@ -934,7 +1234,6 @@ async function start() {
           })
           .catch(reject)
       })
-    progress(15, 'Checking your collection…')
     const legacy = {}
     try {
       for (const k of legacyKeys) {
@@ -942,16 +1241,6 @@ async function start() {
         if (value !== null) legacy[k] = value
       }
     } catch {}
-    let done = 0
-    const loaded = (task) =>
-      task.then(() =>
-        progress(
-          15 + ++done * 21,
-          ['Reading your progress…', 'Aligning the event calendar…', 'Preparing the menu…', 'Ready'][
-            done - 1
-          ],
-        ),
-      )
     const ready = new Promise((resolve, reject) => {
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
       worker.onerror = (e) =>
@@ -966,16 +1255,25 @@ async function start() {
       }
       worker.postMessage({ type: 'init', legacy, hidden: document.hidden, offset })
     })
-    await Promise.all(
-      [
-        ready,
-        $('#logo').decode(),
-        document.fonts.load('650 32px Cinzel'),
-        document.fonts.load('500 16px Outfit'),
-      ].map(loaded),
-    )
+    const intro = introChoice()
+    ready
+      .then(() => {
+        if (!$('#bootReduced').dataset.changed) $('#bootReduced').checked = s.settings.reduced
+      })
+      .catch(() => {})
+    const [, reduced] = await Promise.all([ready, intro])
+    if (reduced !== s.settings.reduced) send('setting', 'reduced', reduced)
+    progress(1, 'Preparing asset cache')
+    await loadAssets()
+    await Promise.all([
+      $('#logo').decode(),
+      document.fonts.load('650 32px Cinzel'),
+      document.fonts.load('500 16px Outfit'),
+    ])
     loader.hidden = true
+    document.body.classList.remove('boot', 'boot-error', 'skip-intro')
     go('menu')
+    $('[data-do=play]').focus({ preventScroll: true })
     announce()
   } catch (e) {
     fail(e.message)

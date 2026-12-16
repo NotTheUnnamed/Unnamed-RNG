@@ -3,6 +3,8 @@ import { aliases } from './content.js'
 import { groups, titles, collection, brews, packs } from './catalog.js'
 import { seasonAt } from './calendar.js'
 import { passId, levelOf } from './pass.js'
+import { startDay, utcDay, validDaily } from './quests.js'
+import { validateStockMeta } from './stock.js'
 
 export const legacyKeys = [
   'inventory',
@@ -53,6 +55,7 @@ export function blank(now) {
     buckets: [],
     discard: [],
     history: [],
+    daily: startDay(utcDay(now)),
     best: null,
     completions: 0,
     pass: { number: seasonAt(now).number, xp: 0, claimed: 0 },
@@ -95,6 +98,7 @@ export function migrate(data, now) {
   const s = blank(now)
   s.rolls = Math.max(count(d.rollCount), count(d.rollCount1))
   s.playMs = count(d.playTime) * 1000
+  if (Object.keys(d).length) s.daily = startDay(utcDay(now), (s.rolls ^ s.playMs) >>> 0)
   s.achievements = [...new Set(strings(d.unlockedAchievements))]
   s.buckets = [...new Set(strings(d.rolledRarityBuckets))]
   s.discard = strings(d.toggledRarities)
@@ -114,6 +118,9 @@ export function migrate(data, now) {
   }
   const locks = d.lockedItems || {}
   const favorite = new Set()
+  const copies = []
+  const equipped = lookup(d.equippedItem)
+  const equippedRoll = d.equippedItem?.rolledAt
   for (const [index, row] of array(d.inventory).entries()) {
     if (!row) continue
     const t = lookup(row)
@@ -126,14 +133,22 @@ export function migrate(data, now) {
       continue
     }
     const id = t.id
-    if (
+    const locked = !!(
       locks[row.inventoryId] ||
       locks[index] ||
       locks['idx-' + index] ||
       locks[row.title + '::' + row.rolledAt] ||
       row.locked
     )
-      favorite.add(id)
+    if (locked) favorite.add(id)
+    copies.push({
+      id,
+      locked,
+      roll: nat(row.rolledAt) ? row.rolledAt : null,
+      luck: Number.isFinite(row.luckValue) ? Math.max(0, row.luckValue) : null,
+      time: null,
+      equipped: equipped?.id === id && nat(equippedRoll) && equippedRoll === row.rolledAt,
+    })
     s.owned[id] = (s.owned[id] || 0) + 1
     s.discoveries[id] ??= {
       roll: count(row.rolledAt),
@@ -143,8 +158,8 @@ export function migrate(data, now) {
     if (!s.buckets.includes(t.r.bucket)) s.buckets.push(t.r.bucket)
   }
   s.favorites = [...favorite]
-  const equipped = lookup(d.equippedItem)
   if (equipped && s.owned[equipped.id]) s.equipped = equipped.id
+  Object.defineProperty(s, 'originalCopies', { value: copies })
   if (d.graphicsPreset === 'potato') Object.assign(s.settings, presets['Maximum Performance'])
   s.settings.reduced = !!d.reducedAnimationsEnabled || d.graphicsPreset === 'reduced'
   for (const [to, from] of Object.entries({
@@ -196,6 +211,8 @@ export function validate(s) {
     requireValid(
       brews.has(id) && nat(b?.end) && nat(b.uses) && !!b.uses === !!brews.get(id).consumeOnRoll,
     )
+  s.daily ??= startDay(utcDay(s.clock))
+  requireValid(validDaily(s.daily, s.clock))
   const p = s.pass
   requireValid(
     nat(p.number) &&
@@ -234,6 +251,7 @@ export function validate(s) {
   )
   s.settings = { ...defaults, ...s.settings }
   for (const k of Object.keys(defaults)) requireValid(validSetting(k, s.settings[k]))
+  requireValid(validateStockMeta(s))
   return s
 }
 const utf8 = new TextEncoder()

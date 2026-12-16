@@ -112,6 +112,7 @@ export class Mixer {
       reveal: new Audio(),
       roll: new Audio(),
     }
+    this.menuGain = 1
     for (const [id, a] of Object.entries(this.channels)) {
       a.loop = id === 'menu' || id === 'music'
       a.preload = 'none'
@@ -120,7 +121,26 @@ export class Mixer {
   configure(o) {
     this.o = o
     for (const [id, a] of Object.entries(this.channels))
-      a.volume = (o.volume * o[id === 'reveal' ? 'scene' : id]) / 10000
+      a.volume =
+        (o.volume * o[id === 'reveal' ? 'scene' : id] * (id === 'menu' ? this.menuGain : 1)) / 10000
+  }
+  fadeInMenu() {
+    this.inMenu = true
+    this.menuGain = 0.015
+    this.configure(this.o)
+    this.unlock()
+    const start = performance.now()
+    const update = (time) => {
+      const p = Math.min(1, (time - start) / 3600)
+      this.menuGain = Math.max(0.015, p * p * (3 - 2 * p))
+      this.channels.menu.volume = (this.o.volume * this.o.menu * this.menuGain) / 10000
+      if (p < 1 && this.inMenu) requestAnimationFrame(update)
+      else {
+        this.menuGain = 1
+        this.configure(this.o)
+      }
+    }
+    requestAnimationFrame(update)
   }
   unlock() {
     if (!this.active) {

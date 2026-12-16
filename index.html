@@ -1,82 +1,214 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#060810">
-  <title>Unnamed's RNG — The Final Update</title>
-  <link rel="icon" href="art/star.svg">
-  <link rel="preload" as="image" href="art/logo.webp">
-  <link rel="preload" as="font" type="font/woff2" href="art/outfit.woff2" crossorigin>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.1.0/css/all.min.css" crossorigin="anonymous">
-  <link rel="stylesheet" href="art/icons.css">
-  <link rel="stylesheet" href="game/style.css">
-</head>
-<body>
-  <div class="sky" aria-hidden="true"><div id="wall"></div><div id="echo"></div><canvas id="dust"></canvas></div>
-  <div id="shell">
-    <header>
-      <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell"><img src="art/star.svg" alt=""> <span>Unnamed’s RNG</span></button>
-      <nav id="nav" aria-label="Game sections" hidden></nav>
-      <div class="tools">
-        <span id="active"></span>
-        <button data-do="focus" title="Hide interface (H)" aria-label="Hide interface" hidden><i class="fa-solid fa-eye-slash"></i></button>
-        <button data-do="sound" aria-label="Mute sound" title="Mute sound"><i class="fa-solid fa-volume-high"></i></button>
-        <button data-do="full" aria-label="Toggle fullscreen" title="Fullscreen"><i class="fa-solid fa-expand"></i></button>
-      </div>
-    </header>
-    <main>
-      <section id="loading" class="center">
-        <img class="intro" src="art/logo.webp" alt="Unnamed RNG">
-        <div class="progress"><b id="loaded"></b></div>
-        <p role="status" id="status">Opening the observatory…</p>
-        <button id="retry" class="gold" hidden onclick="location.reload()">Retry</button>
-        <p id="tip" class="muted"></p>
-      </section>
-      <section id="menu" hidden>
-        <div class="hero" aria-hidden="true"><img id="logo" src="art/logo.webp" alt=""><div class="orbit"></div></div>
-        <div class="menu-inner">
-          <h1 class="sr">Unnamed’s RNG</h1>
-          <div class="kicker flourish">The Final Update</div>
-          <div class="menu-actions">
-            <button class="gold" data-do="play"><i class="fa-solid fa-play"></i><span id="playLabel">Play</span><i class="fa-solid fa-play"></i></button>
-            <button data-do="tab" data-id="pass"><i class="fa-solid fa-medal"></i><span>Unnamed Pass<small id="seasonLabel"></small></span></button>
-            <button data-do="tab" data-id="settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#060810" />
+    <title>Unnamed's RNG</title>
+    <link rel="icon" href="art/favicon.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="art/favicon.png" />
+    <link rel="preload" as="image" href="art/logo.webp" />
+    <link rel="preload" as="font" type="font/woff2" href="art/outfit.woff2" crossorigin />
+    <!-- prettier-ignore -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.1.0/css/all.min.css" crossorigin="anonymous">
+    <link rel="stylesheet" href="art/icons.css" />
+    <link rel="stylesheet" href="game/style.css" />
+    <link rel="stylesheet" href="game/boards.css" />
+    <link rel="stylesheet" href="game/boot.css" />
+  </head>
+  <body class="boot">
+    <div class="sky" aria-hidden="true">
+      <div id="wall"></div>
+      <div id="echo"></div>
+      <canvas id="dust"></canvas>
+    </div>
+    <div id="shell">
+      <header>
+        <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell">
+          <img src="art/star.svg" alt="" /> <span>Unnamed’s RNG</span>
+        </button>
+        <nav id="nav" aria-label="Game sections" hidden></nav>
+        <div class="tools">
+          <span id="active"></span>
+          <button data-do="focus" title="Hide interface (H)" aria-label="Hide interface" hidden>
+            <i class="fa-solid fa-eye-slash"></i>
+          </button>
+          <button data-do="sound" aria-label="Mute sound" title="Mute sound">
+            <i class="fa-solid fa-volume-high"></i>
+          </button>
+          <button data-do="full" aria-label="Toggle fullscreen" title="Fullscreen">
+            <i class="fa-solid fa-expand"></i>
+          </button>
+        </div>
+      </header>
+      <main>
+        <section id="loading" class="center" aria-label="Starting Unnamed’s RNG">
+          <div class="boot-glow" aria-hidden="true"></div>
+          <div id="warning" class="warning">
+            <img src="art/emblem.webp" alt="" />
+            <h1>Photosensitivity notice</h1>
+            <p>
+              This game contains bright effects and moving imagery. Photosensitive mode is on for new
+              saves.
+            </p>
+            <label class="boot-check"><input type="checkbox" id="bootReduced" /> Reduce motion</label>
+            <div class="boot-actions">
+              <button id="loadStart" class="gold">
+                <i class="fa-solid fa-play" aria-hidden="true"></i> Start loading
+              </button>
+              <button id="loadSkip">Skip intro</button>
+            </div>
           </div>
+          <div id="loadSequence" class="load-sequence" hidden>
+            <img class="intro" src="art/logo.webp" alt="Unnamed RNG" />
+            <div
+              class="boot-meter"
+              role="progressbar"
+              aria-label="Assets loaded"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <b id="loaded"></b>
+            </div>
+            <div class="boot-numbers">
+              <p role="status" id="status">Opening your save</p>
+              <span id="loadCount"></span>
+            </div>
+            <p id="tip" class="muted"></p>
+            <div class="boot-actions">
+              <button id="reduceIntro">Skip intro</button>
+              <button id="retry" class="gold" hidden>Retry</button>
+              <button id="stream" hidden>Continue online</button>
+            </div>
+          </div>
+        </section>
+        <section id="menu" hidden>
+          <div class="hero" aria-hidden="true">
+            <img id="logo" src="art/logo.webp" alt="" />
+            <div class="orbit"></div>
+          </div>
+          <div class="menu-inner">
+            <h1 class="sr">Unnamed’s RNG</h1>
+            <div class="kicker flourish">The Final Update</div>
+            <div class="menu-actions">
+              <button class="gold" data-do="play">
+                <i class="fa-solid fa-play"></i><span id="playLabel">Play</span
+                ><i class="fa-solid fa-play"></i>
+              </button>
+              <button data-do="tab" data-id="pass">
+                <i class="fa-solid fa-medal"></i
+                ><span>Unnamed Pass<small id="seasonLabel"></small></span>
+              </button>
+              <button data-do="tab" data-id="settings">
+                <i class="fa-solid fa-gear"></i><span>Settings</span>
+              </button>
+            </div>
+          </div>
+        </section>
+        <section id="arena" hidden>
+          <aside id="recent"></aside>
+          <div id="stage" class="center"></div>
+          <div id="effects"></div>
+          <div id="drops"></div>
+          <button
+            data-do="focus"
+            id="restoreUI"
+            title="Restore interface (H)"
+            aria-label="Restore interface"
+          >
+            <i class="fa-solid fa-eye"></i>
+          </button>
+          <div class="controls">
+            <button data-do="roll" class="gold" id="roll">
+              <i class="fa-solid fa-dice-d20"></i> Roll <kbd>R</kbd>
+            </button>
+            <button data-do="auto" id="auto"></button>
+          </div>
+          <div id="hud"></div>
+          <button id="passMini" data-do="tab" data-id="pass"></button>
+        </section>
+        <section id="page" hidden></section>
+      </main>
+      <footer>
+        <button data-do="calendar" class="version">
+          <i class="fa-solid fa-calendar-days"></i><span data-version></span>
+        </button>
+        <div class="footer-tools">
+          <button
+            data-do="terminal"
+            id="consoleButton"
+            title="Command prompt (Backquote)"
+            aria-label="Command prompt"
+          >
+            <i class="fa-solid fa-terminal" aria-hidden="true"></i>
+          </button>
+          <button data-do="creator" id="by">
+            <img src="art/items/unnamed_pfp.webp" alt="" /><span
+              ><small>Created by</small>The Unnamed</span
+            ><i class="fa-solid fa-chevron-right"></i>
+          </button>
         </div>
-      </section>
-      <section id="arena" hidden>
-        <aside id="recent"></aside>
-        <div id="stage" class="center"></div>
-        <div id="effects"></div>
-        <div id="drops"></div>
-        <button data-do="focus" id="restoreUI" title="Restore interface (H)" aria-label="Restore interface"><i class="fa-solid fa-eye"></i></button>
-        <div class="controls">
-          <button data-do="roll" class="gold" id="roll"><i class="fa-solid fa-dice-d20"></i> Roll <kbd>R</kbd></button>
-          <button data-do="auto" id="auto"></button>
-        </div>
-        <div id="hud"></div>
-        <button id="passMini" data-do="tab" data-id="pass"></button>
-      </section>
-      <section id="page" hidden></section>
-    </main>
-    <footer>
-      <button data-do="calendar" class="version"><i class="fa-solid fa-calendar-days"></i><span data-version></span></button>
-      <button data-do="creator" id="by"><img src="art/items/unnamed_pfp.webp" alt=""><span><small>Created by</small>The Unnamed</span><i class="fa-solid fa-chevron-right"></i></button>
-    </footer>
-  </div>
-  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
-  <div id="toast" role="status"></div>
-  <dialog id="movie" aria-label="Title reveal">
-    <canvas></canvas><div class="credit"></div>
-    <button autofocus>Skip <kbd>Esc</kbd></button>
-  </dialog>
-  <noscript>JavaScript is required to play Unnamed's RNG.</noscript>
-  <script type="module">
-    import('./game/app.js').catch(e=>{
-      document.querySelector('#status').textContent='Game files could not be loaded. '+e.message
-      document.querySelector('#retry').hidden=false
-    })
-  </script>
-</body>
+      </footer>
+    </div>
+    <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+    <div id="toast" role="status"></div>
+    <section id="terminal" aria-labelledby="terminalTitle" hidden>
+      <div class="terminal-bar">
+        <strong id="terminalTitle"
+          ><i class="fa-solid fa-terminal" aria-hidden="true"></i> Console</strong
+        >
+        <span class="terminal-access">Guest</span>
+        <button data-terminal="help" aria-label="Console help" title="Help">
+          <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        </button>
+        <button data-terminal="min" aria-label="Minimize console" title="Minimize" hidden>
+          <i class="fa-solid fa-minus" aria-hidden="true"></i>
+        </button>
+        <button data-terminal="exit" aria-label="Close console" title="Close">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="terminal-log" role="log" tabindex="0" aria-label="Console output"></div>
+      <p class="terminal-feedback" role="status">Type help or console.</p>
+      <form>
+        <label for="terminalInput" aria-hidden="true">›</label>
+        <input
+          id="terminalInput"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          maxlength="320"
+          aria-label="Command"
+          placeholder="Type a command"
+        />
+        <button type="submit" aria-label="Run command">
+          <i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i>
+        </button>
+      </form>
+    </section>
+    <dialog id="terminalHelp" aria-labelledby="terminalHelpTitle">
+      <div class="between">
+        <h2 id="terminalHelpTitle">Command reference</h2>
+        <button aria-label="Close help"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+      <div class="terminal-reference"></div>
+    </dialog>
+    <dialog id="movie" aria-label="Title reveal">
+      <canvas></canvas>
+      <div class="credit"></div>
+      <button autofocus>Skip <kbd>Esc</kbd></button>
+    </dialog>
+    <noscript>JavaScript is required to play Unnamed's RNG.</noscript>
+    <script type="module">
+      import('./game/app.js').catch((e) => {
+        document.querySelector('#warning').hidden = true
+        document.querySelector('#loadSequence').hidden = false
+        document.querySelector('#status').textContent = 'Game files could not be loaded. ' + e.message
+        const retry = document.querySelector('#retry')
+        retry.hidden = false
+        retry.onclick = () => location.reload()
+      })
+    </script>
+  </body>
 </html>
