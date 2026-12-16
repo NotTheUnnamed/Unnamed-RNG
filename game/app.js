@@ -1,0 +1,986 @@
+import * as v from './views.js'
+import { $, btn, icon, num, prefs, esc } from './views.js'
+import { titles, groups, brews, packs, art, item, buckets } from './catalog.js'
+import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
+import { modifiers } from './engine.js'
+import { legacyKeys } from './save.js'
+import { xpFor, levelOf, passId } from './pass.js'
+import { WindowList } from './virtual.js'
+import { Sky, Cinema, Mixer } from './cinema.js'
+import { profile, updateCreator } from './profile.js'
+
+const sky = new Sky($('#dust')),
+  audio = new Mixer(),
+  cinema = new Cinema($('#movie'), audio)
+const page = $('#page'),
+  dialog = $('#modal'),
+  loader = $('#loading')
+let s,
+  worker,
+  playing = false,
+  tab = 'menu',
+  view,
+  rows,
+  offset = 0,
+  cal = calendar(Date.now()),
+  m
+let uiTimer,
+  toastTimer,
+  wallKey = '',
+  lastSettings = '',
+  lastVolume = 40,
+  release,
+  dialogKey = '',
+  lastClock = 0,
+  tipIndex = 0
+const positions = {}
+const now = () => Math.max(lastClock, Date.now() + offset)
+const tips = [
+  'Favorite titles to protect them from crafting.',
+  'Claim each legacy bundle one last time in Potions.',
+  'Reach level 200 to unlock Seasoned permanently.',
+]
+const set = (sel, text) => {
+  const el = $(sel)
+  if (el && el.textContent !== String(text)) el.textContent = text
+}
+const html = (sel, text) => {
+  const el = $(sel)
+  if (el && el.source !== text) {
+    el.innerHTML = el.source = text
+  }
+}
+const send = (type, id, value) => worker?.postMessage({ type, id, value })
+function toast(text) {
+  clearTimeout(toastTimer)
+  set('#toast', text)
+  toastTimer = setTimeout(() => set('#toast', ''), 3600)
+}
+function open(key, title, body) {
+  dialogKey = key
+  cinema.blocked = true
+  dialog.innerHTML =
+    '<div class="between"><h2 id="dialogTitle">' +
+    esc(title) +
+    '</h2><button aria-label="Close" data-do="close">' +
+    icon('xmark') +
+    '</button></div><div>' +
+    body +
+    '</div>'
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  dialog.querySelector('button').focus()
+}
+function confirmAction(title, body, callback) {
+  open(
+    'confirm',
+    title,
+    '<p>' +
+      body +
+      '</p><div class="actions">' +
+      btn('close', 'Cancel') +
+      '<button id="confirm" class="gold">Confirm</button></div>',
+  )
+  $('#confirm').onclick = () => {
+    dialog.close()
+    callback()
+  }
+}
+dialog.onclose = () => {
+  dialogKey = ''
+  cinema.blocked = tab !== 'roll'
+  cinema.next()
+  if (s?.announcement) announce()
+}
+dialog.addEventListener(
+  'error',
+  (e) => {
+    if (e.target.matches('.deco')) e.target.remove()
+    else if (e.target.matches('.avatar img') && e.target.src.startsWith('https://'))
+      e.target.src = item('unnamed_pfp')
+  },
+  true,
+)
+function announce() {
+  if (!dialog.open && s.announcement && !cinema.current) {
+    const text = s.announcement
+    s.announcement = ''
+    send('dismiss')
+    open(
+      'announce',
+      text.startsWith('Season') ? 'A new season' : 'Save information',
+      '<p>' + esc(text) + '</p>' + btn('close', 'Continue', '', 'gold'),
+    )
+  }
+}
+function progress(p, text) {
+  $('#loaded').style.width = p + '%'
+  set('#status', text)
+}
+function fail(message) {
+  worker?.terminate()
+  worker = null
+  clearTimeout(uiTimer)
+  release?.()
+  cinema.clear()
+  audio.pause()
+  if (dialog.open) dialog.close()
+  for (const el of document.querySelectorAll('main section,nav')) el.hidden = true
+  loader.hidden = false
+  $('#retry').hidden = false
+  progress(0, message)
+}
+async function serverTime() {
+  try {
+    const before = Date.now()
+    const res = await fetch('art/star.svg?time', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3500),
+    })
+    await res.arrayBuffer()
+    const stamp = Date.parse(res.headers.get('Date')) + 1000 * (Number(res.headers.get('Age')) || 0)
+    if (res.ok && Number.isFinite(stamp)) {
+      const diff = Math.round(stamp + 500 - (before + Date.now()) / 2)
+      offset = Math.abs(diff) < 2000 ? 0 : diff
+      if (worker) worker.postMessage({ type: 'time', offset })
+    }
+  } catch {}
+}
+let nextSync = 0
+function sync() {
+  if (performance.now() > nextSync) {
+    nextSync = performance.now() + 900000
+    serverTime()
+    updateCreator()
+  }
+}
+// A fast streak keeps its backdrop. Only the two most recent textures are
+// retained, and a slow network response cannot overwrite a newer scene.
+let backIndex = 0,
+  backRequest
+function backdrop(key) {
+  if (key === wallKey) return
+  wallKey = key
+  const picture = (backRequest = new Image())
+  picture.onload = () => {
+    if (backRequest !== picture) return
+    const pair = [$('#wall'), $('#echo')]
+    backIndex = 1 - backIndex
+    pair[backIndex].style.backgroundImage = 'url("' + picture.src + '")'
+    pair[backIndex].classList.add('lit')
+    pair[1 - backIndex].classList.remove('lit')
+  }
+  picture.src = key
+}
+function apply() {
+  if (!s) return
+  const o = s.settings
+  const key = JSON.stringify(o) + cal.key
+  const eq = titles.get(s.equipped)?.r
+  const event = o.decorations ? cal.active[0] : null
+  const theme = {
+    winter: 'blizzard',
+    valentines: 'heart',
+    easter: 'estegg',
+    fools: 'glitched',
+    summer: 'wave',
+    halloween: 'pumpkinhollow',
+    christmas: 'norsta',
+  }[event?.id]
+  const latest = titles.get(s.history[0]?.id)?.r
+  const visible = eq || (!s.auto && o.backgroundArt ? latest : null)
+  const base =
+    tab === 'pass' || tab === 'menu'
+      ? 'celestialchorus'
+      : tab === 'potions'
+        ? 'ether'
+        : tab === 'stats'
+          ? 'epic'
+          : 'rare'
+  backdrop(tab === 'roll' && visible ? art(visible) : 'art/cards/' + (theme || base) + '.webp')
+  document.body.classList.toggle('equipped', !!visible && tab === 'roll')
+  if (lastSettings !== key) {
+    sky.apply(o, cal)
+    audio.configure(o)
+    cinema.o = o
+    cinema.fools = cal.key.includes('fools')
+    if (!o.cinema) cinema.clear()
+    document.title =
+      "Unnamed's RNG — " + (event?.id === 'fools' ? 'April Fools · 0.0' : 'The Final Update')
+    html('#active', cal.active.map((e) => '<span>' + icon(e.icon) + ' ' + e.name + '</span>').join(''))
+    html('[data-do=sound]', icon(o.volume ? 'volume-high' : 'volume-xmark'))
+    const mute = $('[data-do=sound]')
+    mute.title = o.volume ? 'Mute sound' : 'Enable sound'
+    mute.setAttribute('aria-label', mute.title)
+    lastSettings = key
+  }
+  const menuMusic = {
+    winter: 'main',
+    valentines: 'main',
+    easter: 'mainEvent2',
+    fools: 'mainEvent2',
+    summer: 'mainEvent3',
+    christmas: 'legacy-commonChristmas',
+    halloween: 'mainEvent3',
+  }[event?.id]
+  const music =
+    eq?.music || (eq?.id === 'commonBgImg' && cal.key.includes('fools') ? 'legacy-common' : null)
+  if (
+    audio.inMenu !== !playing ||
+    audio.eventMusic !== menuMusic ||
+    audio.equipped !== music ||
+    audio.muted !== !o.volume
+  ) {
+    audio.inMenu = !playing
+    audio.eventMusic = menuMusic
+    audio.equipped = music
+    audio.muted = !o.volume
+    audio.ambient()
+  }
+}
+function clocks() {
+  clearTimeout(uiTimer)
+  const t = now()
+  if (t >= cal.next || (t < cal.focus.start && cal.focus.active)) {
+    cal = calendar(t)
+    apply()
+    if (dialogKey === 'calendar') openCalendar()
+    if (tab === 'titles') refreshList()
+  }
+  for (const node of document.querySelectorAll('[data-version]')) {
+    const text = versionText(t, cal)
+    if (node.textContent !== text) node.textContent = text
+  }
+  for (const node of document.querySelectorAll('[data-until]')) {
+    const text = remaining(t, Number(node.dataset.until))
+    if (node.textContent !== text) node.textContent = text
+  }
+  for (const node of document.querySelectorAll('[data-event]')) {
+    const text = countdown(
+      cal.all.find((e) => e.id === node.dataset.event),
+      t,
+    )
+    if (node.textContent !== text) node.textContent = text
+  }
+  if (!document.hidden) {
+    sync()
+    const interval =
+      cal.focus.at - t < 86400000 ||
+      dialog.open ||
+      tab === 'pass' ||
+      (s && Object.keys(s.effects).length)
+        ? 1000
+        : 60000
+    uiTimer = setTimeout(clocks, Math.min(cal.next - t + 2, interval - (t % interval) + 2))
+  }
+}
+function openCalendar() {
+  open('calendar', 'Annual events', v.eventView(cal, s || { discoveries: {} }, now()))
+}
+function go(next) {
+  view?.destroy()
+  if (view) positions[tab] = $('.scroll').scrollTop
+  view = null
+  tab = next
+  set('#toast', '')
+  document.body.classList.remove('focus')
+  document.body.dataset.page = tab
+  $('header [data-do=focus]').hidden = tab !== 'roll'
+  $('#menu').hidden = tab !== 'menu'
+  $('#arena').hidden = tab !== 'roll'
+  $('#nav').hidden = tab === 'menu'
+  document.body.classList.toggle('inside', tab !== 'menu')
+  page.hidden = ['menu', 'roll'].includes(tab)
+  for (const el of document.querySelectorAll('#nav button'))
+    el.setAttribute('aria-pressed', el.dataset.id === tab)
+  cinema.blocked = tab !== 'roll' || dialog.open
+  cinema.next()
+  page.replaceChildren()
+  if (!page.hidden) {
+    page.innerHTML = {
+      titles: v.titleView,
+      potions: v.potionView,
+      pass: v.passView,
+      stats: v.statView,
+      settings: v.settingsView,
+    }[tab](s)
+    if ($('.spacer')) {
+      view = new WindowList($('.scroll'), (i) =>
+        ({
+          titles: () => v.titleCard(rows[i], s, cal),
+          potions: () => v.potionCard(rows[i], s),
+          pass: () => v.passCard(s, i + 1),
+          stats: () => v.statCard(rows[i], s),
+        })[tab](),
+      )
+      refreshList(true)
+      if (tab !== 'pass') $('.scroll').scrollTop = positions[tab] || 0
+    }
+    if (tab === 'titles')
+      for (const k of ['search', 'sort', 'filter', 'rarity'])
+        $('#' + k).oninput = (e) => {
+          prefs[k] = e.target.value
+          refreshList(true)
+        }
+  }
+  apply()
+  render()
+  clocks()
+}
+function refreshList(reset = false) {
+  if (!view) return
+  let w, h
+  if (tab === 'titles') {
+    rows = v.filtered(s, cal)
+    w = prefs.list ? 999 : innerWidth <= 700 ? 11 : 14
+    h = prefs.list ? 8 : 10.5
+  } else if (tab === 'potions') {
+    rows = v.potionList()
+    const pack = prefs.potions === 'Legacy bundles'
+    w = pack ? 18 : innerWidth <= 700 ? 11 : 14
+    h = pack ? 20 : 15
+  } else if (tab === 'stats') {
+    rows = v.statList(s)
+    w = prefs.stats === 'History' ? 999 : 18
+    h = 6.5
+  } else {
+    const level = levelOf(s.pass.xp)
+    view.set(Math.max(200, level + 25), 11, 13.5, reset ? Math.max(0, s.pass.claimed - 1) : undefined)
+    return
+  }
+  view.set(rows.length, w, h, reset ? 0 : undefined)
+}
+function render() {
+  const level = levelOf(s.pass.xp),
+    n = s.pass.number,
+    bar = xpFor(level),
+    cost = xpFor(level + 1) - bar
+  const xp = s.pass.xp - bar,
+    pct = (xp / cost) * 100
+  const buffs = Object.entries(s.effects)
+    .map(([id, b]) => {
+      const p = brews.get(id)
+      return btn(
+        'potion',
+        '<img alt="" src="' +
+          item(p.image) +
+          '"><span>' +
+          p.name +
+          ' · ' +
+          (s.paused
+            ? 'Paused'
+            : b.uses
+              ? b.uses + ' rolls'
+              : '<span data-until="' + b.end + '"></span>') +
+          '</span>',
+        id,
+      )
+    })
+    .join('')
+  if (tab === 'menu') {
+    set('#playLabel', s.rolls ? 'Continue' : 'Play')
+    set('#seasonLabel', 'Season ' + roman(n))
+  }
+  if (tab === 'roll') {
+    html(
+      '#hud',
+      '<div class="kicker">Total rolls</div><b>' +
+        num(s.rolls) +
+        '</b><small>' +
+        icon('clover') +
+        ' ' +
+        ((100 + m.luck) / 100).toLocaleString('en-US') +
+        '× luck · ' +
+        m.delay +
+        ' ms</small>',
+    )
+    html(
+      '#auto',
+      icon(!s.unlocked ? 'lock' : s.auto ? 'toggle-on' : 'toggle-off') +
+        ' Auto Roll' +
+        (s.unlocked ? (s.auto ? ' · On' : ' · Off') : ''),
+    )
+    $('#auto').setAttribute('aria-pressed', s.auto)
+    $('#roll').disabled = s.auto
+    html(
+      '#passMini',
+      '<span class="kicker">Season ' +
+        roman(n) +
+        '</span><small>Lv. ' +
+        num(level) +
+        '</small>' +
+        v.progress(pct) +
+        (level > s.pass.claimed ? '<small>' + num(level - s.pass.claimed) + ' to claim</small>' : ''),
+    )
+    html('#effects', buffs)
+    const h = s.history[0],
+      t = h && titles.get(h.id)
+    if (h && $('#stage').dataset.roll !== String(h.roll)) {
+      $('#stage').dataset.roll = h.roll
+      html(
+        '#stage',
+        '<div class="disc"></div><div class="result show" data-tier="' +
+          t.r.bucket +
+          '" aria-live="' +
+          (s.auto ? 'off' : 'polite') +
+          '"><div class="kicker">' +
+          (h.first ? 'New discovery' : h.saved ? 'Roll #' + num(h.roll) : 'Duplicate discarded') +
+          '</div><h2>' +
+          v.label(t.r, t.name === t.r.type ? t.r.name : t.name) +
+          '</h2><div class="odds">' +
+          esc(t.r.name) +
+          ' <span>' +
+          t.r.label +
+          '</span></div></div>',
+      )
+      if (
+        !s.settings.reduced &&
+        s.settings.quality &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        const el = $('#roll')
+        el.getAnimations().forEach((a) => a.cancel())
+        el.animate([{ '--wait': '1' }, { '--wait': '0' }], m.delay)
+      }
+    } else if (!h) {
+      html(
+        '#stage',
+        '<img src="art/emblem.webp" alt="" class="sigil"><h2 class="prompt">Roll your first title</h2><p class="muted">' +
+          (s.settings.tips ? 'Discover titles, craft potions and earn Season XP.' : '') +
+          '</p>',
+      )
+    }
+    html(
+      '#recent',
+      h
+        ? '<p class="kicker">' +
+            icon('clock-rotate-left') +
+            ' Recent rolls</p>' +
+            s.history.slice(0, 7).map(v.historyLine).join('')
+        : '',
+    )
+  }
+  if (tab === 'titles')
+    set('#completion', Object.keys(s.discoveries).length + ' / ' + titles.size + ' discovered')
+  if (tab === 'potions') {
+    set('.pause', s.paused ? 'Resume boosts' : 'Pause boosts')
+    html('#activeBuffs', buffs || 'No active potions')
+  }
+  if (tab === 'pass') {
+    set('#level', 'Level ' + num(level) + (level > 200 ? ' · Overflow' : ''))
+    set('#xpText', num(xp) + ' / ' + num(cost) + ' XP to level ' + num(level + 1))
+    $('#xp').style.width = pct + '%'
+    $('[data-do=claimAll]').disabled = s.pass.claimed >= level
+  }
+  if (tab === 'stats' && prefs.stats === 'Overview') html('#metrics', v.metrics(s))
+}
+function receive({ data }) {
+  if (data.error) {
+    fail(data.error)
+    return
+  }
+  if (data.file) {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([data.file], { type: 'application/json' }))
+    a.download = 'Unnamed-RNG-' + new Date().toISOString().slice(0, 10) + '.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    return
+  }
+  if (!data.state) return
+  const old = s
+  s = data.state
+  lastClock = s.clock
+  offset = data.offset
+  const seasonChanged = old && old.pass.number !== s.pass.number
+  m = modifiers(s)
+  if (now() >= cal.next) {
+    cal = calendar(now())
+    if (dialogKey === 'calendar') openCalendar()
+    if (tab === 'titles') refreshList()
+  }
+  apply()
+  if (!old) return
+  if (seasonChanged || ['import', 'restore'].includes(data.kind)) {
+    if (dialog.open) dialog.close()
+    cinema.clear()
+    $('#stage').dataset.roll = ''
+    go(tab)
+  }
+  if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
+  if (!document.hidden) {
+    if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
+    if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
+      toast('Discovered ' + titles.get(s.history[0].id).name)
+    for (const h of data.results) {
+      const t = titles.get(h.id)
+      if (
+        s.settings.cinema &&
+        (t.r.pass || (t.r.rank >= s.settings.threshold && (!s.settings.onlyNew || h.first)))
+      ) {
+        if (t.r.pass && tab === 'pass') cinema.blocked = false
+        cinema.enqueue(t)
+      }
+    }
+    if (
+      data.kind === 'claim' &&
+      s.pass.claimed > old.pass.claimed &&
+      !s.settings.reduced &&
+      s.settings.quality &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      $('.passHero')?.animate(
+        [{ borderColor: '#fff', transform: 'translateY(-4px)' }, { transform: 'none' }],
+        500,
+      )
+    if (view) {
+      if (
+        (tab === 'titles' &&
+          ((data.changed && ['Newest', 'Quantity'].includes(prefs.sort)) ||
+            Object.keys(old.discoveries).length !== Object.keys(s.discoveries).length ||
+            data.kind !== 'tick')) ||
+        tab === 'pass' ||
+        tab === 'stats'
+      )
+        refreshList()
+      else if (data.kind !== 'tick' || tab === 'titles') view.draw()
+    }
+    if (
+      tab === 'settings' &&
+      ['preset', 'setting'].includes(data.kind) &&
+      document.activeElement?.tagName !== 'INPUT'
+    ) {
+      for (const input of page.querySelectorAll('[data-set]')) {
+        const val = s.settings[input.dataset.set]
+        if (input.type === 'checkbox') input.checked = val
+        else input.value = val
+        if (input.nextElementSibling) input.nextElementSibling.textContent = val + '%'
+      }
+    }
+    render()
+    html(
+      '#drops',
+      data.drops
+        .map((x, i) =>
+          x.id
+            ? '<button data-do="pickup" data-id="' +
+              i +
+              '" data-at="' +
+              x.at +
+              '"><img alt="" src="' +
+              item(brews.get(x.id).image) +
+              '">Collect ' +
+              brews.get(x.id).name +
+              '</button>'
+            : '',
+        )
+        .join(''),
+    )
+    announce()
+    clocks()
+  }
+}
+
+function activate(id, n) {
+  const p = brews.get(id)
+  if (!Number.isSafeInteger(n) || n < 1 || n > s.potions[id]) {
+    toast('Choose a quantity you own')
+    return
+  }
+  if (p.consumeOnRoll || n > 1)
+    confirmAction(
+      'Use ' + p.name + '?',
+      num(n) + ' × ' + v.effect(p) + '. This consumes the selected potions.',
+      () => send('use', id, n),
+    )
+  else {
+    dialog.close()
+    send('use', id, n)
+  }
+}
+function auto() {
+  if (s.unlocked) send('auto')
+  else {
+    const ready = s.rolls >= 1000 && s.potions.luckyPotion && s.potions.speedPotion
+    open(
+      'auto',
+      'Unlock Auto Roll',
+      '<p>Roll 1,000 times, then spend one Lucky Potion and one Speed Potion to unlock Auto Roll permanently.</p>' +
+        v.progress(Math.min(100, s.rolls / 10)) +
+        '<p>' +
+        num(s.rolls) +
+        ' rolls · ' +
+        num(s.potions.luckyPotion || 0) +
+        ' Lucky · ' +
+        num(s.potions.speedPotion || 0) +
+        ' Speed</p>' +
+        btn('unlock', 'Spend and unlock', '', 'gold', !ready) +
+        btn('tab', 'Potions', 'potions'),
+    )
+  }
+}
+function importFile() {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.json,.txt'
+  input.onchange = async () => {
+    const f = input.files[0]
+    if (!f) return
+    if (f.size > 50000000) {
+      toast('File exceeds 50 MB')
+      return
+    }
+    const value = await f.text()
+    confirmAction(
+      'Import save?',
+      'Replace this device’s progress with ' +
+        esc(f.name) +
+        '? Your current save will become the backup.',
+      () => send('import', null, value),
+    )
+  }
+  input.click()
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-do]')
+  if (!b) return
+  const { do: action, id } = b.dataset
+  if (action === 'calendar') {
+    if (s) {
+      openCalendar()
+      clocks()
+    }
+    return
+  }
+  if (!s) return
+  audio.unlock()
+  switch (action) {
+    case 'close':
+      dialog.close()
+      break
+    case 'focus':
+      document.body.classList.toggle('focus')
+      break
+    case 'sound':
+      if (s.settings.volume) lastVolume = s.settings.volume
+      send('setting', 'volume', s.settings.volume ? 0 : lastVolume)
+      break
+    case 'full':
+      ;(document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+      ).catch(() => toast('Fullscreen is unavailable'))
+      break
+    case 'play':
+    case 'tab':
+      dialog.close()
+      if (action === 'play' || id === 'roll') {
+        playing = true
+        send('play')
+        go('roll')
+      } else go(id)
+      break
+    case 'menu':
+      playing = false
+      send('menu')
+      cinema.clear()
+      go('menu')
+      break
+    case 'creator':
+      open('creator', 'The Unnamed', profile(s.settings))
+      updateCreator().then(() => {
+        if (dialogKey === 'creator') open('creator', 'The Unnamed', profile(s.settings))
+      })
+      break
+    case 'goodbye':
+      open(
+        'farewell',
+        'The Final Update',
+        '<p>Thank you for every roll, from the first Common to the last impossible find. See you next season.</p><p class="kicker">The Unnamed</p>' +
+          btn(
+            'stash',
+            s.goodbye ? 'Spoid stash claimed' : 'Claim the farewell spoid stash',
+            '',
+            'gold',
+            s.goodbye,
+          ),
+      )
+      break
+    case 'stash':
+      send('goodbye')
+      dialog.close()
+      break
+    case 'auto':
+      auto()
+      break
+    case 'unlock':
+    case 'equip':
+    case 'favorite':
+    case 'craft':
+      send(action, action === 'equip' && s.equipped === id ? null : id)
+      dialog.close()
+      break
+    case 'pickup':
+      send('pickup', Number(id), Number(b.dataset.at))
+      break
+    case 'title':
+      open('title', titles.get(id).name, v.titleDetails(titles.get(id), s, cal))
+      break
+    case 'eventGroup': {
+      const r = groups.get(id)
+      open(
+        'event',
+        r.type,
+        '<img class="poster" alt="" src="' +
+          art(r) +
+          '"><div class="actions">' +
+          r.entries.map((t) => btn('title', esc(t.name), t.id)).join('') +
+          '</div>' +
+          btn('calendar', 'Back to calendar'),
+      )
+      break
+    }
+    case 'replay':
+      dialog.close()
+      cinema.blocked = false
+      cinema.enqueue(titles.get(id))
+      break
+    case 'remove':
+      confirmAction(
+        'Discard one copy?',
+        esc(titles.get(id).name) + ' will remain in your discovery log.',
+        () => send('remove', id),
+      )
+      break
+    case 'layout':
+      prefs.list = !prefs.list
+      refreshList(true)
+      html(
+        '[data-do=layout]',
+        icon(prefs.list ? 'border-all' : 'list') + '<span class="sr">Switch layout</span>',
+      )
+      break
+    case 'potions':
+    case 'category':
+    case 'stats':
+      prefs[action] = id
+      go(tab)
+      if (action === 'category')
+        $('.categories .selected').scrollIntoView({ block: 'nearest', inline: 'center' })
+      if (view) view.jump(0)
+      break
+    case 'pack': {
+      const p = packs.get(id),
+        taken = s.bundles.includes(id)
+      open(
+        'bundle',
+        p.name,
+        '<img class="poster" alt="" src="' +
+          item(p.image) +
+          '"><p>' +
+          p.description +
+          '</p>' +
+          v.payout(p.items) +
+          btn('bundle', taken ? 'Unobtainable' : 'Claim for free', id, 'gold', taken),
+      )
+      break
+    }
+    case 'bundle':
+      send(action, id)
+      dialog.close()
+      break
+    case 'potion':
+    case 'recipe':
+      open('potion', brews.get(id).name, v.potionInfo(s, id, action === 'recipe'))
+      break
+    case 'quick':
+    case 'drink':
+    case 'all':
+      activate(
+        id,
+        action === 'all' ? s.potions[id] : action === 'drink' ? Number($('#amount').value) : 1,
+      )
+      break
+    case 'jump':
+      view.jump(id === 'current' ? Math.max(0, levelOf(s.pass.xp) - 1) : Number(id) - 1)
+      break
+    case 'archive':
+      open('archive', 'Season archive', v.seasonHistory(s))
+      break
+    case 'preview':
+      open('preview', 'Level ' + num(Number(id)), v.passDetails(s, Number(id)))
+      break
+    case 'claim':
+    case 'claimAll':
+      send('claim', s.pass.number, action === 'claim' ? Number(id) : undefined)
+      dialog.close()
+      break
+    case 'tiers':
+      open(
+        'tiers',
+        'Discard duplicates',
+        Object.entries(buckets)
+          .filter(([k]) => k !== 'pass')
+          .map(
+            ([k, name]) =>
+              '<label class="between line">' +
+              name +
+              '<input data-tier="' +
+              k +
+              '" type="checkbox" ' +
+              (s.discard.includes(k) ? 'checked' : '') +
+              '></label>',
+          )
+          .join(''),
+      )
+      break
+    case 'restore':
+      confirmAction('Restore backup?', 'This replaces current progress and pauses Auto Roll.', () =>
+        send('restore'),
+      )
+      break
+    case 'import':
+      importFile()
+      break
+    case 'preset':
+    case 'roll':
+    case 'pause':
+    case 'backup':
+    case 'export':
+      send(action, id)
+      break
+  }
+})
+document.addEventListener('input', (e) => {
+  const a = e.target
+  if (a.dataset.tier) send('discard', a.dataset.tier)
+  if (!a.dataset.set) return
+  if (a.type === 'range') a.nextElementSibling.textContent = a.value + '%'
+  if (a.value !== '' && a.validity.valid)
+    send('setting', a.dataset.set, a.type === 'checkbox' ? a.checked : Number(a.value))
+})
+document.addEventListener('keydown', (e) => {
+  if (!s || e.repeat || dialog.open || cinema.current || e.ctrlKey || e.altKey || e.metaKey) return
+  if (e.key === 'Escape') {
+    if (document.body.classList.contains('focus')) {
+      document.body.classList.remove('focus')
+      return
+    }
+    if (tab === 'roll') {
+      playing = false
+      send('menu')
+      cinema.clear()
+      go('menu')
+    } else go(playing ? 'roll' : 'menu')
+  } else if (tab === 'roll') {
+    audio.unlock()
+    if (e.code === 'KeyR') send('roll')
+    if (e.code === 'KeyA') auto()
+    if (e.code === 'KeyH') document.body.classList.toggle('focus')
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (!s) return
+  send('visibility', null, document.hidden)
+  if (document.hidden) {
+    audio.pause()
+    cinema.clear()
+    clearTimeout(uiTimer)
+  } else {
+    audio.ambient()
+    sky.apply(s.settings, cal)
+    render()
+    refreshList()
+    clocks()
+    cinema.next()
+  }
+})
+function resize() {
+  if (!s) return
+  sky.apply(s.settings, cal)
+  view?.resize()
+}
+window.addEventListener('resize', resize)
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', resize)
+window.addEventListener('pagehide', () => {
+  worker?.terminate()
+  release?.()
+  audio.pause()
+})
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload()
+})
+async function start() {
+  $('#nav').innerHTML = v.nav
+  $('[data-do=full]').hidden = !document.fullscreenEnabled
+  clocks()
+  const showTip = () => set('#tip', tips[tipIndex++ % tips.length])
+  showTip()
+  const tipsTimer = setInterval(showTip, 3500)
+  try {
+    if (navigator.locks)
+      await new Promise((resolve, reject) => {
+        navigator.locks
+          .request('unnamed-rng-v2', { ifAvailable: true }, (lock) => {
+            if (!lock) {
+              reject(Error('Your game is open in another tab. Close it and retry here.'))
+              return
+            }
+            resolve()
+            return new Promise((r) => {
+              release = r
+            })
+          })
+          .catch(reject)
+      })
+    progress(15, 'Checking your collection…')
+    const legacy = {}
+    try {
+      for (const k of legacyKeys) {
+        const value = localStorage.getItem(k)
+        if (value !== null) legacy[k] = value
+      }
+    } catch {}
+    let done = 0
+    const loaded = (task) =>
+      task.then(() =>
+        progress(
+          15 + ++done * 21,
+          ['Reading your progress…', 'Aligning the event calendar…', 'Preparing the menu…', 'Ready'][
+            done - 1
+          ],
+        ),
+      )
+    const ready = new Promise((resolve, reject) => {
+      worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+      worker.onerror = (e) =>
+        s ? fail(e.message) : reject(Error(e.message || 'The game worker could not start.'))
+      worker.onmessage = (e) => {
+        if (!s && e.data.error) {
+          reject(Error(e.data.error))
+          return
+        }
+        receive(e)
+        if (s) resolve()
+      }
+      worker.postMessage({ type: 'init', legacy, hidden: document.hidden, offset })
+    })
+    await Promise.all(
+      [
+        ready,
+        $('#logo').decode(),
+        document.fonts.load('650 32px Cinzel'),
+        document.fonts.load('500 16px Outfit'),
+      ].map(loaded),
+    )
+    loader.hidden = true
+    go('menu')
+    announce()
+  } catch (e) {
+    fail(e.message)
+  } finally {
+    clearInterval(tipsTimer)
+  }
+}
+start()

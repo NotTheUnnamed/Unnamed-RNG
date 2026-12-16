@@ -1,0 +1,14 @@
+{
+  "name": "unnamed-rng",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "test": "node --test tests/core.test.js",
+    "scenes": "node tests/scenes.cjs",
+    "browser": "node tests/browser.cjs && node tests/events.cjs",
+    "benchmark": "node tests/benchmark.cjs"
+  },
+  "devDependencies": { "playwright": "1.62.1" }
+}

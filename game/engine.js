@@ -1,0 +1,365 @@
+import { titles, groups, brews, packs, buckets } from './catalog.js'
+import { luckTiers, speedTiers, achievements, collectors, goodbye, spawns } from './content.js'
+import { calendar, seasonAt } from './calendar.js'
+import { grant, claim, transition } from './pass.js'
+import { compile, sample, integer } from './rng.js'
+import { validSetting, presets } from './preferences.js'
+
+const vault = new Set(['under100k', 'under1m', 'transcendent', 'special', 'theDescended', 'goodOldDays'])
+const milestone = (key) => achievements.filter((a) => a[key]).sort((a, b) => a[key] - b[key])
+const rollGoals = milestone('count'),
+  timeGoals = milestone('timeCount'),
+  vaultGoals = milestone('inventoryCount')
+const eventGoals = achievements.filter((a) => a.minEventTitleCount || a.minDistinctEventBuckets)
+const single = new Map(
+  achievements.map((a) => [a.rarityBucket || a.requiredRarityClass || a.requiredEventBucket, a.name]),
+)
+export const tier = (s, defs) => defs.find((x) => s.achievements.includes(x.name))?.value || 0
+export function modifiers(s) {
+  const m = { luck: 0, speed: 0, descendent: false }
+  if (!s.paused) {
+    m.luck = tier(s, luckTiers)
+    m.speed = tier(s, speedTiers)
+    for (const id in s.effects) {
+      const p = brews.get(id)
+      m[p.type] += p.effectPercent
+      if (id === 'descendentPotion') m.descendent = true
+    }
+  }
+  m.delay = Math.max(100, Math.round(500 / (1 + m.speed / 100)))
+  return m
+}
+export function ingredients(s, p) {
+  const result = []
+  for (const [key, n] of Object.entries(p.craftCost?.classes || {})) {
+    const r = groups.get(key)
+    const usable = r.entries.filter((t) => !s.favorites.includes(t.id) && s.equipped !== t.id)
+    result.push({ name: r.name, n, have: usable.reduce((v, t) => v + (s.owned[t.id] || 0), 0), usable })
+  }
+  for (const [id, n] of Object.entries(p.craftCost?.potions || {}))
+    result.push({ id, name: brews.get(id).name, n, have: s.potions[id] || 0 })
+  return result
+}
+function craft(s, p) {
+  if (!p?.craftCost) return false
+  const cost = ingredients(s, p)
+  if (cost.some((c) => c.n > c.have)) return false
+  for (const c of cost) {
+    if (c.id) {
+      s.potions[c.id] -= c.n
+      continue
+    }
+    for (const t of c.usable) {
+      const take = Math.min(s.owned[t.id] || 0, c.n)
+      if (take) s.owned[t.id] -= take
+      c.n -= take
+      if (!c.n) break
+    }
+  }
+  grant(s, { [p.id]: 1 })
+  return true
+}
+function pickup(now, config) {
+  return { at: now + config.minDelayMs + integer(config.maxDelayMs - config.minDelayMs) }
+}
+export class Engine {
+  constructor(state) {
+    const s = (this.s = state)
+    this.notes = []
+    this.results = []
+    this.playing = false
+    this.hidden = false
+    this.drops = []
+    this.calendar = calendar(s.clock)
+    this.end = seasonAt(s.clock).end
+    this.unlocked = new Set(s.achievements)
+    this.eventBuckets = new Set()
+    this.eventCount = 0
+    this.vault = 0
+    this.rollIndex = this.timeIndex = this.vaultIndex = 0
+    this.badges(s.clock)
+    for (const b of s.buckets) this.unlock(single.get(b))
+    for (const id in s.owned) if (s.owned[id]) this.inventory(titles.get(id).r, s.owned[id])
+    this.collect()
+    this.refresh()
+    this.notes = []
+  }
+  note(text, category) {
+    if ((!category || this.s.settings[category]) && this.notes.length < 8) this.notes.push(text)
+  }
+  unlock(name) {
+    if (!name || this.unlocked.has(name)) return
+    this.unlocked.add(name)
+    this.s.achievements.push(name)
+    this.note('Achievement · ' + name, 'badges')
+    this.newBadge = true
+  }
+  collect() {
+    if (!this.newBadge) return
+    this.newBadge = false
+    const n = this.unlocked.size
+    for (const a of collectors) if (n >= a.count) this.unlock(a.name)
+    this.refresh()
+  }
+  badges() {
+    while (this.s.rolls >= rollGoals[this.rollIndex]?.count)
+      this.unlock(rollGoals[this.rollIndex++].name)
+    while (this.s.playMs >= timeGoals[this.timeIndex]?.timeCount * 1000)
+      this.unlock(timeGoals[this.timeIndex++].name)
+  }
+  inventory(r, n) {
+    this.unlock(single.get(r.id))
+    if (vault.has(r.bucket)) {
+      this.vault += n
+      while (this.vault >= vaultGoals[this.vaultIndex]?.inventoryCount)
+        this.unlock(vaultGoals[this.vaultIndex++].name)
+    }
+    if (r.bucket.startsWith('event')) {
+      this.eventCount += n
+      this.eventBuckets.add(r.bucket)
+      this.unlock(single.get(r.bucket))
+      for (const a of eventGoals)
+        if (
+          this.eventCount >= a.minEventTitleCount ||
+          this.eventBuckets.size >= a.minDistinctEventBuckets
+        )
+          this.unlock(a.name)
+    }
+  }
+  refresh() {
+    const m = modifiers(this.s)
+    if (!this.table || this.m.luck !== m.luck || this.key !== this.calendar.key) {
+      this.key = this.calendar.key
+      this.table = compile(m.luck, this.key)
+    }
+    this.m = m
+    this.expiry = Infinity
+    this.consumed = []
+    if (!this.s.paused)
+      for (const id in this.s.effects) {
+        const b = this.s.effects[id]
+        this.expiry = Math.min(this.expiry, b.end)
+        if (b.uses) this.consumed.push(id)
+      }
+  }
+  move(t) {
+    const s = this.s
+    if (this.playing) s.playMs += t - s.clock
+    s.clock = t
+    if (t >= this.end) {
+      transition(s, t)
+      this.end = seasonAt(t).end
+    }
+    if (t >= this.calendar.next) {
+      this.calendar = calendar(t)
+      this.refresh()
+    }
+    if (t >= this.expiry) {
+      for (const id in s.effects) if (s.effects[id].end <= t) this.expire(id)
+      this.refresh()
+    }
+    this.badges()
+    this.collect()
+  }
+  expire(id) {
+    delete this.s.effects[id]
+    this.note(brews.get(id).name + ' expired', 'buffs')
+  }
+  roll(t, auto) {
+    const s = this.s,
+      m = this.m
+    const { id, r } = sample(this.table, ++s.rolls, m.descendent)
+    const first = !s.discoveries[id],
+      luck = 1 + m.luck / 100
+    const saved =
+      first || s.favorites.includes(id) || (!s.discard.includes(r.bucket) && r.rank >= s.settings.skip)
+    if (first) s.discoveries[id] = { roll: s.rolls, luck }
+    if (saved) {
+      s.owned[id] = (s.owned[id] || 0) + 1
+      if (first && s.settings.autoEquip) s.equipped = id
+      this.inventory(r, 1)
+    }
+    if (!s.buckets.includes(r.bucket)) {
+      s.buckets.push(r.bucket)
+      this.unlock(single.get(r.bucket))
+    }
+    if (!s.best || titles.get(s.best).r.rank < r.rank) s.best = id
+    const h = { id, roll: s.rolls, luck, first, saved }
+    s.history.unshift(h)
+    if (s.history.length > 80) s.history.pop()
+    if (first || (r.rank >= s.settings.threshold && this.results.length < 32)) this.results.push(h)
+    s.pass.xp += 1 + (first ? 10 : 0) + (s.rolls % 1000 === 0 ? 100 : 0)
+    s.next = t + m.delay + (auto ? 5 : 0)
+    let update = false
+    for (const key of this.consumed) {
+      if (!--s.effects[key].uses) {
+        this.expire(key)
+        update = true
+      }
+    }
+    this.badges()
+    this.collect()
+    if (update) this.refresh()
+  }
+  get running() {
+    return this.playing && this.s.auto && (!this.hidden || this.s.settings.background)
+  }
+  advance(now, limit = 25000) {
+    const s = this.s
+    now = Math.max(now, s.clock)
+    if (this.running) {
+      while (s.next <= now) {
+        if (!limit--) return false
+        this.move(Math.max(s.clock, s.next))
+        this.roll(s.clock, true)
+      }
+    }
+    this.move(now)
+    if (this.playing)
+      spawns.forEach((cfg, i) => {
+        const drop = (this.drops[i] ??= pickup(now, cfg))
+        if (now >= drop.at + cfg.lifespanMs) this.drops[i] = pickup(now, cfg)
+        else if (now >= drop.at && !drop.id) {
+          let draw = integer(10000)
+          drop.id =
+            cfg.rareSpawns.find((x) => (draw -= Math.round(x.chance * 10000)) < 0)?.potionId ||
+            cfg.potionId
+          drop.until = drop.at + cfg.lifespanMs
+        }
+      })
+    return true
+  }
+  action({ type, id, value }) {
+    const s = this.s,
+      t = s.clock,
+      p = brews.get(id)
+    switch (type) {
+      case 'play':
+        this.playing = true
+        s.next = Math.max(s.next, t)
+        break
+      case 'menu':
+        this.playing = false
+        this.drops = []
+        break
+      case 'visibility':
+        this.hidden = !!value
+        if (this.running) s.next = Math.max(s.next, t)
+        break
+      case 'roll':
+        if (this.playing && !s.auto && t >= s.next) this.roll(t, false)
+        break
+      case 'unlock':
+        if (!s.unlocked && s.rolls >= 1000 && s.potions.speedPotion && s.potions.luckyPotion) {
+          s.potions.speedPotion--
+          s.potions.luckyPotion--
+          s.unlocked = true
+          this.note('Auto Roll unlocked permanently')
+        }
+        break
+      case 'auto':
+        if (s.unlocked && this.playing) {
+          s.auto = !s.auto
+          if (s.auto) s.next = Math.max(s.next, t)
+        }
+        break
+      case 'claim':
+        if (id === s.pass.number) {
+          const n = claim(s, value)
+          if (n) this.note(n + ' pass reward' + (n === 1 ? '' : 's') + ' collected')
+        }
+        break
+      case 'bundle':
+        if (packs.has(id) && !s.bundles.includes(id)) {
+          grant(s, packs.get(id).items)
+          s.bundles.push(id)
+          this.note(packs.get(id).name + ' claimed')
+        }
+        break
+      case 'goodbye':
+        if (!s.goodbye) {
+          grant(s, goodbye)
+          s.goodbye = true
+          this.note('Spoid stash claimed')
+        }
+        break
+      case 'equip':
+        if (id === null || (s.owned[id] && titles.has(id))) s.equipped = id
+        break
+      case 'favorite':
+        if (titles.has(id) && s.owned[id]) toggle(s.favorites, id)
+        break
+      case 'discard':
+        if (Object.hasOwn(buckets, id) && id !== 'pass') toggle(s.discard, id)
+        break
+      case 'remove':
+        if (
+          titles.has(id) &&
+          !titles.get(id).r.pass &&
+          !s.favorites.includes(id) &&
+          s.equipped !== id &&
+          s.owned[id]
+        ) {
+          s.owned[id] = value === 'all' ? 0 : s.owned[id] - 1
+          this.recount()
+        }
+        break
+      case 'pickup':
+        if (this.drops[id]?.id && this.drops[id].at === value && this.drops[id].until > t) {
+          const key = this.drops[id].id
+          grant(s, { [key]: 1 })
+          this.drops[id] = pickup(t, spawns[id])
+          this.note('Found ' + brews.get(key).name)
+        }
+        break
+      case 'craft':
+        if (craft(s, p)) {
+          this.recount()
+          this.note('Crafted ' + p.name)
+        } else this.note('Missing ingredients')
+        break
+      case 'use':
+        if (!p || !Number.isSafeInteger(value) || value < 1 || !(s.potions[id] >= value)) break
+        s.potions[id] -= value
+        {
+          const b = (s.effects[id] ??= { end: s.paused || t, uses: 0 })
+          b.end = Math.min(Number.MAX_SAFE_INTEGER, b.end + p.durationSeconds * 1000 * value)
+          if (p.consumeOnRoll) b.uses += (p.consumeUses || 1) * value
+        }
+        this.refresh()
+        this.note(p.name + (s.paused ? ' queued' : ' activated'), 'buffs')
+        break
+      case 'pause':
+        if (s.paused) {
+          for (const b of Object.values(s.effects))
+            b.end = Math.min(Number.MAX_SAFE_INTEGER, b.end + t - s.paused)
+          s.paused = 0
+        } else s.paused = t
+        this.refresh()
+        break
+      case 'setting':
+        if (validSetting(id, value)) {
+          s.settings[id] = value
+          if (id === 'background' && this.running) s.next = Math.max(t, s.next)
+        }
+        break
+      case 'preset':
+        if (Object.hasOwn(presets, id)) Object.assign(s.settings, presets[id])
+        break
+      case 'dismiss':
+        s.announcement = ''
+        break
+    }
+  }
+  recount() {
+    this.vault = this.eventCount = 0
+    this.eventBuckets.clear()
+    for (const id in this.s.owned)
+      if (this.s.owned[id]) this.inventory(titles.get(id).r, this.s.owned[id])
+  }
+}
+function toggle(a, k) {
+  const i = a.indexOf(k)
+  if (i < 0) a.push(k)
+  else a.splice(i, 1)
+}
