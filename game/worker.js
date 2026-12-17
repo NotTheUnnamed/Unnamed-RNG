@@ -266,8 +266,13 @@ async function step(msg) {
           }
         }
 
-        if (account.qbear === true) {
-          awardQbear(game)
+        if (account.qbear) {
+          const { awardQbear } = await import('./operator-lab.js')
+          const t = awardQbear(game)
+          if (t && game.s.settings.cinema && !game.hidden) {
+            game.results.push({ id: t.id, first: true, roll: game.s.rolls })
+            game.sceneLocked = true
+          }
         }
 
         reply = { account }
