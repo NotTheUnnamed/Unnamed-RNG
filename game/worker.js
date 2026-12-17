@@ -1,8 +1,8 @@
 import { Engine, ingredients } from './engine.js'
 import { Store } from './storage.js'
 import { Stock, importStock, stockAbility } from './stock.js'
-import { decode, validate } from './save.js'
-import { brews } from './catalog.js'
+import { blank, decode, validate } from './save.js'
+import { brews, groups } from './catalog.js'
 import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
 import { verifiedDiscord } from './discord.js'
@@ -16,10 +16,46 @@ let game,
   offset = 0,
   chain = Promise.resolve(),
   stopped = false
+
+function awardQbear(game) {
+  const { s } = game
+  const awarded = []
+
+  for (const groupId of ['qbearBgImg', 'xbearBgImg', 'equinoxBgImg']) {
+    const group = groups.get(groupId)
+    if (!group) continue
+
+    for (const t of group.entries) {
+      if (s.owned[t.id]) continue
+
+      const record = {
+        roll: s.rolls,
+        luck: 1,
+        time: s.clock,
+      }
+
+      s.owned[t.id] = 1
+      s.discoveries[t.id] ??= record
+      game.onCopy(t.id, record)
+      awarded.push(t)
+    }
+  }
+
+  if (awarded.length) {
+    game.recount()
+    game.note(
+      awarded.length + ' exclusive Qbear titles unlocked!'
+    )
+  }
+
+  return awarded
+}
+
 // Wall time includes sleep. A monotonic lower bound protects settled periods
 // and cooldowns against backwards clock adjustments.
 let reference = 0,
   mark = performance.now()
+
 function clock() {
   const tick = performance.now()
   const time = Math.max(Date.now() + offset, reference + Math.floor(tick - mark))
@@ -27,7 +63,9 @@ function clock() {
   reference = time
   return time
 }
+
 const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 function stop(error) {
   stopped = true
   clearTimeout(timer)
@@ -35,6 +73,7 @@ function stop(error) {
     error: error.message || 'Unable to save progress. Check available browser storage.',
   })
 }
+
 function enqueue(msg) {
   clearTimeout(timer)
   chain = chain
@@ -43,6 +82,7 @@ function enqueue(msg) {
     })
     .catch(stop)
 }
+
 self.onmessage = ({ data }) => enqueue(data)
 
 function schedule() {
@@ -60,21 +100,25 @@ function schedule() {
   )
   timer = setTimeout(() => enqueue({ type: 'tick' }), Math.max(5, Math.min(delay, until - clock())))
 }
+
 function create(state, slot) {
   const inventory = new Stock(state, store, slot)
   inventory.rebuild()
   const engine = new Engine(state, (id, copy) => inventory.add(id, copy))
   return [engine, inventory]
 }
+
 async function commit(options) {
   stock.keepSeasoned()
   await stock.flush()
   await store.write(game.s, stock.updates(), options)
   stock.committed()
 }
+
 async function loadProgress(msg, now) {
   const type = msg.type
   const raw = type === 'restore' ? await store.get('backup') : msg.value
+  if (type === 'restore' && !raw) throw Error('There’s no backup saved on this device.')
   let envelope
   if (type === 'import' && raw.trimStart().startsWith('{')) {
     // Ordinary and early-v2 saves are still accepted.
@@ -124,6 +168,7 @@ async function loadProgress(msg, now) {
   game = next
   stock = incoming
 }
+
 async function craft(id) {
   const potion = brews.get(id)
   if (!potion?.craftCost) return
@@ -147,6 +192,7 @@ async function craft(id) {
   game.recount()
   game.note('Crafted ' + potion.name)
 }
+
 async function alterCopy(msg) {
   const { type, id, value } = msg
   if (type === 'copyEquip' && id === null) {
@@ -161,6 +207,7 @@ async function alterCopy(msg) {
   if (type === 'copyEquip') stock.equip(id, value, copy.locked)
   if (type === 'copyDiscard' && (await stock.discard(id, value))) game.recount()
 }
+
 async function step(msg) {
   const { type } = msg
   if (type === 'init') {
@@ -183,13 +230,22 @@ async function step(msg) {
   let wrote = false,
     drop,
     reply
-  if (type === 'import' || type === 'restore') {
+  if (type === 'resetData') {
+    const [next, inventory] = create(blank(now))
+    await store.write(next.s, [], { reset: true })
+    inventory.committed()
+    next.hidden = game.hidden
+    game = next
+    stock = inventory
+    operator = undefined
+    wrote = true
+  } else if (type === 'import' || type === 'restore') {
     try {
       if (stock.pending.size) await commit()
       await loadProgress(msg, now)
       wrote = true
     } catch (e) {
-      game.note('Import failed · ' + e.message)
+      game.note((type === 'restore' ? 'Restore failed · ' : 'Import failed · ') + e.message)
       msg.type = 'invalid'
     }
   } else if (type === 'operator') {
@@ -209,6 +265,11 @@ async function step(msg) {
             game.sceneLocked = true
           }
         }
+
+        if (account.qbear === true) {
+          awardQbear(game)
+        }
+
         reply = { account }
       } else reply = await operator.handle(game, msg.value, account)
     } catch (error) {

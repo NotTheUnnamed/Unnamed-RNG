@@ -80,6 +80,17 @@ button:disabled {
   opacity: 0.52;
   cursor: default;
 }
+.options .danger,
+#modal button.danger {
+  background: #381f32;
+  color: #ffccd0;
+  border-color: #a95b6c;
+}
+.options .danger:enabled:hover,
+#modal button.danger:enabled:hover {
+  background: #55273a;
+  border-color: #f6a9b4;
+}
 button:enabled:hover,
 a.btn:hover,
 button[aria-pressed='true'] {

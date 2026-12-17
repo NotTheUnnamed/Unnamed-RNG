@@ -1,3 +1,5 @@
+export const archiveProgressKey = 'unnamed-archive-902'
+
 const logs = {
   fault: [
     'Transfer log 01 · 2025-01-15',
@@ -48,7 +50,7 @@ export class Archive {
     this.storage = storage
     this.stage = 0
     try {
-      const step = Number(storage.getItem('unnamed-archive-902'))
+      const step = Number(storage.getItem(archiveProgressKey))
       if (Number.isInteger(step) && step >= 0 && step <= 4) this.stage = step
     } catch {}
   }
@@ -56,7 +58,7 @@ export class Archive {
     if (stage > this.stage) {
       this.stage = stage
       try {
-        this.storage.setItem('unnamed-archive-902', String(stage))
+        this.storage.setItem(archiveProgressKey, String(stage))
       } catch {}
     }
     return text

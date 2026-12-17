@@ -696,6 +696,7 @@ export function settingsView(s) {
         btn('import', icon('upload') + ' Import save') +
         btn('backup', 'Create backup') +
         btn('restore', 'Restore backup') +
+        btn('resetData', 'Reset Data', '', 'danger') +
         '</div><p class="muted">Import supports original encrypted saves. Restoring replaces current progress. Spent bundle choices stay closed.</p>' +
         (s.legacy.length
           ? '<h3>Unmatched original records</h3><p>' +

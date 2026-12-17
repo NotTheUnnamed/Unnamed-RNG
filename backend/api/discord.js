@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 const ownerId = '611204110955446301'
+const qbearId = '848614538873405480'
 const oneHour = 3600_000
 const csrfCookie = '__Host-rng-discord'
 const credential = /^[A-Za-z0-9_-]{43}$/
@@ -91,8 +92,10 @@ export default async function handler(req, res) {
     const proof = req.headers['x-discord-proof']
     const session = unseal(cfg.key, 'session', token)
     if (!session || !credential.test(proof || '') || !equal(session.challenge, proofOf(proof))) return authFailed(res)
-    const owner = session.id === ownerId
+   const owner = session.id === ownerId
     const admin = owner || cfg.admins.has(session.username + ':' + session.id)
+    const qbear = session.id === qbearId
+
     return res.status(200).json({
       username: session.username,
       displayName: session.displayName,
@@ -100,6 +103,7 @@ export default async function handler(req, res) {
       expiresIn: Math.max(0, session.expires - Date.now()),
       admin,
       owner,
+      qbear,
     })
   }
   if (action === 'start') {
