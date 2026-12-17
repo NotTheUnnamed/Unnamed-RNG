@@ -296,10 +296,12 @@ export class Engine {
         break
       case 'visibility':
         this.hidden = !!value
+        // A reveal can be in flight when the tab hides, before the UI sees it.
+        if (this.hidden) this.sceneLocked = false
         if (this.running) s.next = Math.max(s.next, t)
         break
       case 'scene':
-        this.sceneLocked = !!value
+        this.sceneLocked = !this.hidden && !!value
         if (!value) s.next = Math.max(t, s.next)
         break
       case 'roll':
@@ -396,6 +398,7 @@ export class Engine {
         if (
           titles.has(id) &&
           !titles.get(id).r.pass &&
+          !titles.get(id).r.discord &&
           !s.favorites.includes(id) &&
           s.equipped !== id &&
           s.owned[id]

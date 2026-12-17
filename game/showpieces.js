@@ -16,17 +16,6 @@ export const hasEventScene = (id) => Object.hasOwn(eventScenes, id)
 const mix = (a, b, t) => a + (b - a) * t
 const between = (x, a, b) => clamp((x - a) / (b - a))
 
-function star(g, x, y, size, points, ratio, spin) {
-  g.beginPath()
-  for (let i = 0; i < points * 2; i++) {
-    const a = i * Math.PI / points + spin
-    const r = size * (i % 2 ? ratio : 1)
-    g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r)
-  }
-  g.closePath()
-  g.fill()
-  g.stroke()
-}
 function wave(g, x, y, w, u, p, colors, tidal) {
   const crest = (tidal ? 0.98 : 0.29) * u * Math.sin(Math.PI * clamp(p))
   g.beginPath()
@@ -93,79 +82,9 @@ export function drawEvent(g, id, s, p, u, w, h, t, calm) {
     g.font = Math.round(u * (.022 + (i % 5) * .011)) + 'px system-ui'
     g.fillText(symbol, x, y)
   }
-  g.globalAlpha *= 1 - between(p, .53, .92)
-  g.fillStyle = colors[0]
-  g.strokeStyle = colors[2]
-  g.lineWidth = Math.max(1, u * .004)
-  const radius = u * (.05 + Math.sin(Math.PI * rise) * .11)
-  const rotation = calm ? -Math.PI / 2 : (t * .43 - Math.PI / 2)
-  star(g, 0, 0, radius, 5 + (s.k % 3), .34, rotation)
-  g.fillStyle = '#080610'
-  g.beginPath()
-  g.arc(0, 0, radius * .35, 0, turn)
-  g.fill()
-  g.fillStyle = colors[2]
-  g.font = Math.round(radius * .60) + 'px system-ui'
-  g.fillText(symbol, 0, 0)
   g.restore()
 }
 
-// Project a rotated cube. Draw the visible faces farthest first.
-function cube(g, radius, angle, colors, t, alpha) {
-  const pts = Array.from({ length: 8 }, (_, i) => {
-    const x = i & 1 ? 1 : -1, y = i & 2 ? 1 : -1, z = i & 4 ? 1 : -1
-    const rx = x * Math.cos(angle) + z * Math.sin(angle)
-    const rz = z * Math.cos(angle) - x * Math.sin(angle)
-    const ry = y * Math.cos(t) - rz * Math.sin(t)
-    const depth = y * Math.sin(t) + rz * Math.cos(t)
-    const perspective = 3 / (4.6 - depth)
-    return [rx * perspective * radius, ry * perspective * radius, depth]
-  })
-  const faces = [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]
-  faces.map((ids, i) => ({ face: ids.map(j => pts[j]), color: colors[i % colors.length] }))
-    .sort((a,b) => a.face.reduce((n,v)=>n+v[2],0)-b.face.reduce((n,v)=>n+v[2],0))
-    .forEach(({face,color})=>{
-      g.beginPath()
-      for (const [x,y] of face) g.lineTo(x,y)
-      g.closePath()
-      g.globalAlpha = alpha*.16
-      g.fillStyle = color
-      g.fill()
-      g.globalAlpha = alpha*.80
-      g.strokeStyle = color
-      g.stroke()
-    })
-}
-export function creatorScene(g, p, u, elapsed, calm) {
-  const colors = ['#e8b0ff', '#5cfbff', '#ffaa5e', '#d74bff']
-  const t = calm ? 1.4 : elapsed
-  const rise = between(p,.05,.68)
-  g.save()
-  g.globalCompositeOperation = 'lighter'
-  for (let i=0;i<96;i++) {
-    const depth = (i / 96 + t * .29) % 1
-    const a = i * 2.39996 + t * .3
-    const d = u * .10 / Math.max(.08, 1 - depth)
-    g.strokeStyle = colors[i % colors.length]
-    g.lineWidth = u * (.001 + depth * .004)
-    g.globalAlpha = .48 * depth * rise
-    g.beginPath()
-    g.moveTo(Math.cos(a)*d, Math.sin(a)*d)
-    g.lineTo(Math.cos(a)*d*(1+depth*.54), Math.sin(a)*d*(1+depth*.54))
-    g.stroke()
-  }
-  g.lineWidth = Math.max(1,u * .003)
-  for (let i=0;i<5;i++){
-    g.save()
-    g.rotate(t*.19+i*turn/5)
-    g.translate(u*(.22+.28*rise),0)
-    cube(g,u*(.028+i*.003),t * 1.7+i,colors,t*.95, .58)
-    g.restore()
-  }
-  g.lineWidth = Math.max(2,u*.005)
-  cube(g,u*(.09 + .22 * rise + .031 * Math.sin(t*8)), t * 1.18, colors, t*.87, .98)
-  g.restore()
-}
 export function equinoxScene(g, u, count, pulse, intense) {
   const invert = (count & 1) !== 0
   const ink = invert && intense ? '#08080b' : '#fafaff'

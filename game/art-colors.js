@@ -220,4 +220,5 @@ export const artworkColors = {
   "unknownBgImg": ["#6e8ba0","#8696a0","#a0634c"],
   "seasoned": ["#5619a0","#251ea0","#e89c4c"],
   "creator": ["#6632a0","#3835a0","#9b4aa0"],
+  "supporter": ["#88cbff","#ba8cff","#ffda81"],
 }

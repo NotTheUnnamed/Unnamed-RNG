@@ -269,6 +269,7 @@ body:not(.boot) {
 }
 .player-card {
   display: flex;
+  min-height: 0;
   align-items: center;
   width: max-content;
   max-width: 9.5rem;
@@ -281,6 +282,14 @@ body:not(.boot) {
   font-size: 0.8rem;
   font-weight: 650;
   line-height: 1.15;
+}
+.player-card i {
+  color: var(--accent);
+  flex: none;
+}
+.player-card:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: #30395a;
 }
 .player-avatar {
   position: relative;
@@ -953,7 +962,7 @@ details .actions {
   background: #000;
   overflow: hidden;
 }
-#movie::backdrop { background: transparent }
+#movie::backdrop { background: #000 }
 #movie .scene-motion {
   position: absolute;
   inset: 10% 10%;
@@ -1004,6 +1013,10 @@ details .actions {
   width: min(82vw, 104vh);
   margin: auto;
   border-radius: 0.4rem;
+}
+.credit:is([data-theme='supporter'], [data-theme='creator']) img {
+  width: min(78vw, 108vh);
+  box-shadow: 0 0 0 1px #ffda8a99, 0 0 40px #8156dd88, 0 0 90px #229eff55;
 }
 .banner {
   height: 9rem;
@@ -1824,6 +1837,17 @@ section,
 }
 .equipped .lit:is(#wall, #echo) {
   opacity: 0.92;
+}
+.printed:is(#wall, #echo) {
+  filter: blur(44px);
+  transform: scale(1.15);
+  mask-image: none;
+}
+#stage .exclusivePoster {
+  max-width: 95%;
+  max-height: 74%;
+  border-radius: 0.65rem;
+  box-shadow: 0 0 0 1px #ffdf9377, 0 14px 65px #060623ba;
 }
 .sky {
   background: radial-gradient(ellipse at 70% 77%, #241943, transparent 75%), #03050f;

@@ -1,4 +1,4 @@
-import { titles, collection, groups, brews, creator } from './catalog.js'
+import { titles, collection, groups, brews } from './catalog.js'
 import { Engine } from './engine.js'
 import { blank } from './save.js'
 import { achievements, collectors } from './content.js'
@@ -136,7 +136,7 @@ export class OperatorLab {
   }
   put(t, count) {
     const s = this.game.s
-    if (t.r.creator) throw Error('Creator is awarded through the owner’s Discord sign-in.')
+    if (t.r.discord) throw Error(t.name + ' is awarded through Discord sign-in.')
     if (t.r.pass) {
       if (!this.owner) throw Error('Only the Creator can grant Seasoned with a command.')
       if (s.owned[t.id]) return
@@ -238,9 +238,11 @@ export class OperatorLab {
         this.put(t, n)
         return t.name + ' ×' + n.toLocaleString()
       }
-      case 'givealltitles':
-        for (const t of collection) if (!t.r.pass && !t.r.creator && !s.owned[t.id]) this.put(t, 1)
-        return collection.length - 2 + ' distinct titles available.'
+      case 'givealltitles': {
+        const pool = collection.filter((t) => !t.r.pass && !t.r.discord)
+        for (const t of pool) if (!s.owned[t.id]) this.put(t, 1)
+        return pool.length + ' distinct titles available.'
+      }
       case 'roll': {
         const count = args.length ? amount(args[0], 1000) : 1
         if (e.sceneLocked) throw Error('Wait for the cutscene to finish.')
@@ -260,7 +262,7 @@ export class OperatorLab {
       }
       case 'forcerolltitle': {
         const t = this.find(args)
-        if (t.r.pass || t.r.creator) throw Error('This title is outside the rolling pool.')
+        if (t.r.pass || t.r.discord) throw Error('This title is outside the rolling pool.')
         e.forced = t
         return 'Next roll · ' + t.name
       }
@@ -336,9 +338,9 @@ export class OperatorSession {
   }
 }
 
-export function awardCreator(game) {
+export function awardDiscordTitle(game, group) {
   const { s } = game
-  const t = creator.entries[0]
+  const t = group.entries[0]
   if (s.owned[t.id]) return
   const record = { roll: s.rolls, luck: 1, time: s.clock }
   s.owned[t.id] = 1
@@ -347,6 +349,6 @@ export function awardCreator(game) {
   s.equipped = t.id
   s.stock.equipped = serial
   s.stock.equippedLocked = false
-  game.note('Creator title unlocked')
+  game.note(t.name + ' title unlocked')
   return t
 }

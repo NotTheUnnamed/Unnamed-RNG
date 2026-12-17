@@ -1,4 +1,4 @@
-import { collection, titles, removedTitle } from './catalog.js'
+import { collection, titles, removedTitle, supporterId } from './catalog.js'
 import { passId } from './pass.js'
 
 export const BLOCK = 256
@@ -17,7 +17,7 @@ const recentFirst = (a, b) =>
   (b.time ?? -1) - (a.time ?? -1) ||
   (b.roll ?? -1) - (a.roll ?? -1) ||
   (a.id === b.id ? b.serial - a.serial : a.id < b.id ? -1 : 1)
-const special = (r) => r.pass || r.gate || r.descended || r.legacy || r.event
+const special = (r) => r.pass || r.discord || r.gate || r.descended || r.legacy || r.event
 export const stockAbility = (s, id) =>
   (s.owned[id] || 0) - (s.stock?.locks[id] || 0) - Number(s.equipped === id && !s.stock?.equippedLocked)
 
@@ -178,7 +178,7 @@ export class Stock {
   }
   drop(copy, page) {
     const { id, serial } = copy
-    if (id === passId || titles.get(id).r.creator || copy.locked || (this.state.equipped === id && this.meta.equipped === serial))
+    if (id === passId || titles.get(id).r.discord || copy.locked || (this.state.equipped === id && this.meta.equipped === serial))
       return false
     writeCopy(page.data, serial, null)
     this.changes.set(keyOf(id, blockOf(serial)), page)
@@ -243,7 +243,7 @@ export class Stock {
     }))
     return parts.flat().sort(compare).slice(0, PAGE_SIZE + 1)
   }
-  async query({ search, scope, sort, locked, anchor, back }) {
+  async query({ search, scope, sort, locked, anchor, back }, supporterAccess = false) {
     const text = String(search || '')
       .toLowerCase()
       .trim()
@@ -252,6 +252,7 @@ export class Stock {
       .filter(
         ({ id, name, r }) =>
           this.state.owned[id] &&
+          (id !== supporterId || supporterAccess) &&
           (!locked || this.meta.locks[id]) &&
           (scope !== 'Regular' || !special(r)) &&
           (scope !== 'Special' || special(r)) &&

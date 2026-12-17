@@ -66,46 +66,53 @@ export function copyTiles(rows, state, active) {
         '</span><b class="aura-type" style="' + titleType(t) + '">' +
         esc(t.name) +
         '</b><small>' +
-        (row.roll === null ? esc(t.r.name) : '#' + num(row.roll)) +
+        (t.r.discord ? 'Discord' : row.roll === null ? esc(t.r.name) : '#' + num(row.roll)) +
         '</small></button>'
       )
     })
     .join('')
 }
-const acquisitionTime = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'UTC',
-})
+// Format the actual instant in the device's zone, including DST on that date.
+export function acquisitionTime(time) {
+  if (time == null) return 'Date unavailable'
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+  }).format(time)
+}
 export function copyDetail(copy, s, cal) {
   if (!copy) return '<p class="muted">Select a title.</p>'
   const t = titles.get(copy.id),
     on = s.equipped === copy.id && s.stock.equipped === copy.serial
+  const details = t.r.discord
+    ? '<img class="rewardPoster" alt="' + esc(t.name) + '" src="' + art(t.r) +
+      '"><div class="copyFacts"><b>' + esc(t.r.label) + '</b><dl><div><dt>Source</dt><dd>Discord sign-in'
+    : '<div class="copyPoster"><img alt="" src="' +
+      art(t.r) +
+      '"><h3 class="aura-type" style="' + titleType(t) + '">' +
+      esc(t.name) +
+      '</h3></div>' +
+      '<div class="copyFacts"><div>' +
+      label(t.r) +
+      ' · ' +
+      esc(t.r.label) +
+      '</div><small>' +
+      available(t, cal) +
+      '</small><dl><div><dt>Roll</dt><dd>' +
+      (copy.roll === null ? 'Unavailable' : num(copy.roll)) +
+      '</dd></div><div><dt>Luck</dt><dd>' +
+      (copy.luck === null
+        ? 'Unavailable'
+        : copy.luck.toLocaleString('en-US', { maximumFractionDigits: 4 }) + '×')
   return (
-    '<div class="copyPoster"><img alt="" src="' +
-    art(t.r) +
-    '"><h3 class="aura-type" style="' + titleType(t) + '">' +
-    esc(t.name) +
-    '</h3></div>' +
-    '<div class="copyFacts"><div>' +
-    label(t.r) +
-    ' · ' +
-    esc(t.r.label) +
-    '</div><small>' +
-    available(t, cal) +
-    '</small><dl><div><dt>Roll</dt><dd>' +
-    (copy.roll === null ? 'Unavailable' : num(copy.roll)) +
-    '</dd></div><div><dt>Luck</dt><dd>' +
-    (copy.luck === null
-      ? 'Unavailable'
-      : copy.luck.toLocaleString('en-US', { maximumFractionDigits: 4 }) + '×') +
+    details +
     '</dd></div><div><dt>Obtained</dt><dd>' +
-    (copy.time === null ? 'Date unavailable' : acquisitionTime.format(copy.time) + ' UTC') +
+    acquisitionTime(copy.time) +
     '</dd></div></dl></div><div class="copyActions">' +
-    btn('copyEquip', icon(on ? 'check' : 'wand-sparkles') + (on ? ' Unequip' : ' Equip'), '', 'gold') +
+    btn('copyEquip', icon(on ? 'check' : 'wand-sparkles') + (on ? ' Unequip' : ' Equip'), on ? 'unequip' : 'equip', 'gold') +
     btn('copyLock', icon(copy.locked ? 'lock-open' : 'lock') + (copy.locked ? ' Unlock' : ' Lock')) +
     btn('replay', icon('film') + ' Replay', copy.id) +
-    (copy.id === passId || t.r.creator || copy.locked || on
+    (copy.id === passId || t.r.discord || copy.locked || on
       ? ''
       : btn('copyDiscard', icon('trash') + ' Discard', '', 'danger')) +
     '</div>'

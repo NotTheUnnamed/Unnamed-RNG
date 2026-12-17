@@ -318,6 +318,14 @@ input[type='range']::-moz-range-thumb {
 #buffDock .buffIcon {
   border-color: color-mix(in srgb, var(--stat) 46%, transparent);
 }
+.collector {
+  --stat: #ffdb86;
+}
+#buffDock .collector {
+  background: radial-gradient(ellipse at bottom, #644222, #20182e);
+  color: var(--stat);
+  font-size: 1.22rem;
+}
 #buffDock button:is(:hover, :focus-visible) {
   background: #334d77;
   border-color: var(--frost);
@@ -340,7 +348,8 @@ input[type='range']::-moz-range-thumb {
   font-weight: 650;
   padding: 0.04rem 0.19rem;
 }
-#buffDock.paused img {
+#buffDock.paused img,
+#buffDock.paused .collector i {
   filter: grayscale(0.86);
   opacity: 0.62;
 }

@@ -1,6 +1,7 @@
 // Seconds to the audible opening and first strong musical accent, measured
 // from the bundled MP3s. Short reveals can enter partway through a build.
 export const beats = {
+  Petrichor: [0, 34.69],
   abo: [0.37, 9.2],
   abys: [0, 7.85],
   alien: [0.22, 6.4],

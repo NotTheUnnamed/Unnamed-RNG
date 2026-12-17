@@ -1,6 +1,6 @@
 import { defaults, validSetting, presets } from './preferences.js'
 import { aliases } from './content.js'
-import { groups, titles, collection, brews, packs, removedTitle } from './catalog.js'
+import { groups, titles, collection, brews, packs, removedTitle, supporterId } from './catalog.js'
 import { seasonAt } from './calendar.js'
 import { prizes } from './rewards.js'
 import { passId, bundleLevel, levelOf, legacyLevel, upgradePass, newPass } from './pass.js'
@@ -88,17 +88,17 @@ const names = new Map()
 const retiredBadge = 'Cherry Grove Champion'
 const retiredCopy = (name, rarity) =>
   name === 'LubJub' || rarity === 'lubjubBgImg' || name === "LubbyJubby's Cherry Grove [1 in 5,666]"
-for (const t of collection) if (!t.r.pass && !t.r.creator && !names.has(t.name)) names.set(t.name, t)
+for (const t of collection) if (!t.r.pass && !t.r.discord && !names.has(t.name)) names.set(t.name, t)
 
 function lookup(row) {
   const title = String(row?.title ?? row ?? '').trim()
   const raw = row?.rarityClass
   const r = groups.get(Object.hasOwn(aliases, raw) ? aliases[raw] : raw)
-  if (r?.pass || r?.creator) return
+  if (r?.pass || r?.discord) return
   return r
     ? r.entries.find((t) => t.name === title) ||
         (r.type === title || r.entries.length === 1 ? r.entries[0] : undefined)
-    : names.get(title) || collection.find((t) => !t.r.pass && !t.r.creator && t.r.type === title)
+    : names.get(title) || collection.find((t) => !t.r.pass && !t.r.discord && t.r.type === title)
 }
 export function migrate(data, now) {
   if (!record(data)) throw Error('Invalid save file')
@@ -219,7 +219,7 @@ function migrateRetiredTitle(s) {
     s.best = null
     for (const id of Object.keys(s.discoveries)) {
       const r = titles.get(id)?.r
-      if (r && !r.pass && (!s.best || r.rank > titles.get(s.best).r.rank)) s.best = id
+      if (r && !r.pass && !r.discord && (!s.best || r.rank > titles.get(s.best).r.rank)) s.best = id
     }
   }
 }
@@ -235,6 +235,7 @@ export function validate(s) {
     )
   for (const k of ['owned', 'discoveries', 'potions', 'effects']) requireValid(record(s[k]))
   migrateRetiredTitle(s)
+  requireValid((s.owned[supporterId] || 0) === Number(!!s.discoveries[supporterId]))
   for (const [id, n] of Object.entries(s.owned))
     requireValid(titles.has(id) && nat(n) && s.discoveries[id])
   for (const [id, v] of Object.entries(s.discoveries))

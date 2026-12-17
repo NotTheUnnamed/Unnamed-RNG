@@ -1,5 +1,7 @@
 import { brews } from './catalog.js'
-import { icon, num, shortTime } from './views.js'
+import { luckTiers, speedTiers } from './content.js'
+import { tier } from './engine.js'
+import { esc, icon, num, shortTime } from './views.js'
 
 const dock = document.querySelector('#buffDock')
 const tip = document.createElement('div')
@@ -12,6 +14,7 @@ more.className = 'moreBuffs'
 let expanded = false,
   hovered,
   current,
+  effects,
   lastKey
 const exiting = new Map()
 const cards = new Map()
@@ -41,14 +44,18 @@ function position() {
   tip.style.top = Math.max(8, rect.top - tip.offsetHeight - 9) + 'px'
 }
 function describe(button) {
-  const p = brews.get(button.dataset.id)
-  const b = current.effects[p.id]
+  const id = button.dataset.id
+  const p = brews.get(id)
+  const b = effects[id]
   if (!b) return hide()
   hovered = button
   button.setAttribute('aria-describedby', tip.id)
-  tip.className = p.type
+  tip.className = id === 'collector' ? 'collector' : p.type
   tip.hidden = false
-  tip.innerHTML = `<b>${p.name}</b><strong>+${num(p.effectPercent)}% ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</strong>
+  if (id === 'collector') {
+    tip.innerHTML = `<b>${esc(b.name)}</b><strong>${b.bonus}</strong>
+      <small>${current.paused ? 'Paused · ' : ''}Permanent achievement bonus</small>`
+  } else tip.innerHTML = `<b>${p.name}</b><strong>+${num(p.effectPercent)}% ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</strong>
     <small>${current.paused ? 'Paused · ' : ''}${
       b.uses
         ? num(b.uses) + (b.uses === 1 ? ' roll left' : ' rolls left')
@@ -62,11 +69,17 @@ function makeCard(id) {
   const p = brews.get(id)
   const card = document.createElement('button')
   card.dataset.id = id
-  card.dataset.do = 'potion'
-  card.className = 'buffIcon ' + p.type
-  const asset = images[id] || (p.type === 'luck' ? 'Luck' : 'Speed')
-  card.innerHTML = '<img alt="" src="art/buffs/' + asset + 'Buff.webp"><small></small>'
-  card.setAttribute('aria-label', p.name)
+  if (id === 'collector') {
+    card.dataset.do = 'collector'
+    card.className = 'buffIcon collector'
+    card.innerHTML = icon('trophy') + '<small></small>'
+  } else {
+    card.dataset.do = 'potion'
+    card.className = 'buffIcon ' + p.type
+    const asset = images[id] || (p.type === 'luck' ? 'Luck' : 'Speed')
+    card.innerHTML = '<img alt="" src="art/buffs/' + asset + 'Buff.webp"><small></small>'
+    card.setAttribute('aria-label', p.name)
+  }
   card.onpointerenter = card.onfocus = () => describe(card)
   card.onpointerleave = card.onblur = hide
   cards.set(id, card)
@@ -75,14 +88,18 @@ function makeCard(id) {
 function layout(animate) {
   const old = new Map()
   if (animate) for (const card of dock.children) old.set(card, card.getBoundingClientRect())
-  const ids = Object.keys(current.effects)
+  const ids = Object.keys(effects)
   if (ids.length <= 5) expanded = false
   dock.classList.toggle('expanded', expanded)
   dock.classList.toggle('paused', !!current.paused)
   const visible = ids.slice(0, expanded ? ids.length : 5)
   const next = visible.map((id) => {
     const card = cards.get(id) || makeCard(id)
-    const buff = current.effects[id]
+    const buff = effects[id]
+    if (id === 'collector') {
+      card.dataset.achievement = buff.name
+      card.setAttribute('aria-label', buff.name + ' · ' + buff.bonus + (current.paused ? ' · Paused' : ''))
+    }
     card.lastChild.textContent = current.paused ? 'Ⅱ' : buff.uses ? '×' + num(buff.uses) : ''
     return card
   })
@@ -114,7 +131,7 @@ function layout(animate) {
 function refresh() {
   const motion = !document.body.classList.contains('reduced')
   const expired = [...dock.children].filter(
-    (el) => el !== more && !exiting.has(el) && !current.effects[el.dataset.id],
+    (el) => el !== more && !exiting.has(el) && !effects[el.dataset.id],
   )
   if (!motion || !expired.length) {
     if (!exiting.size) layout(motion)
@@ -148,8 +165,15 @@ export function showBuffs(s, visible) {
   current = s
   dock.hidden = !visible
   if (!visible) hide()
-  const key = s.paused + JSON.stringify(s.effects)
+  const best = luckTiers.find((t) => s.achievements.includes(t.name))
+  const speed = tier(s, speedTiers)
+  const key = s.paused + ':' + best?.name + ':' + speed + JSON.stringify(s.effects)
   if (key === lastKey) return
   lastKey = key
+  effects = s.effects
+  if (best) {
+    const bonus = '+' + best.value + '% Luck' + (speed ? ' · +' + speed + '% Roll speed' : '')
+    effects = { collector: { name: best.name, bonus }, ...effects }
+  }
   refresh()
 }

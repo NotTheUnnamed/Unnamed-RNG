@@ -4,8 +4,9 @@ import { palettes } from './palettes.js'
 import { byEvent } from './calendar.js'
 import { song, beats } from './music.js'
 import { spectacle, specialScene } from './spectacle.js'
+import { creatorScene, supporterScene } from './exclusive-scenes.js'
 import { artworkColors } from './art-colors.js'
-import { creatorScene, drawEvent, equinoxScene, fractures, geezerParticles, hasEventScene } from './showpieces.js'
+import { drawEvent, equinoxScene, fractures, geezerParticles, hasEventScene } from './showpieces.js'
 import { esc } from './views.js'
 import { titleType } from './typography.js'
 
@@ -28,11 +29,9 @@ const rareColors = {
 }
 // Leave a short tail on stingers so even long reveals have continuous audio.
 const cueEnd = { unknownCutscene: 3.8, geezer_suspence: 9.7, scare_suspence: 3.8, suspence: 7 }
-const symbols = {
-  heartBgImg: 'cutscene_heart',
-  msfuBgImg: 'msfu_star',
-  esteggBgImg: 'cutscene_star_easter',
-  estbunBgImg: 'cutscene_star_easter',
+const exclusive = {
+  creator: { draw: creatorScene, duration: 26000, drop: 35.1, lead: 36 * 60 / 110 },
+  supporter: { draw: supporterScene, duration: 18000, drop: beats.Petrichor[1], lead: 32 * 60 / 174 },
 }
 export function sceneDuration(odds) {
   // Logarithmic growth through 50 billion. Equinox anchors the curve.
@@ -42,13 +41,14 @@ export function sceneDuration(odds) {
 export function sceneSpec(t, fools = false) {
   const r = t.r,
     k = seed(r.id)
+  const show = exclusive[r.id]
   const odds = r.pass ? 1e8 : r.descended ? (r.id === 'unknownBgImg' ? 1e9 : 2e8) : r.rank
   const tier = [100, 1000, 10000, 100000, 1000000, 100000000, 1000000000].reduce(
     (n, floor) => n + Number(odds >= floor),
     1,
   )
   const geezer = r.id === 'geezerBgGif'
-  const duration = geezer ? 9000 : r.creator ? 26000 : sceneDuration(odds)
+  const duration = show?.duration ?? (geezer ? 9000 : sceneDuration(odds))
   const theme = byEvent.get(r.event)
   const motif = motifs[r.id] || {}
   const fallback = palettes[r.id] || [
@@ -58,36 +58,29 @@ export function sceneSpec(t, fools = false) {
     k % 6,
   ]
   const [a, b, c] = artworkColors[r.id] ?? fallback
-  const pattern = fallback[3]
   const family = motif.sequence || ''
   const music = song(r, fools)
-  const intro = fools
+  const intro = fools && !show
     ? 'legacy-suspence'
     : r.id === 'unknownBgImg'
       ? 'unknownCutscene'
       : motif.cue || music
   const [start, accent] = beats[intro] || [0, 0]
   const seconds = duration / 1000
-  const target = seconds * (0.33 + tier * 0.027)
-  const entry = Math.max(start, accent - target)
-  const hit = accent - entry
-  const reveal = geezer ? 7.2 / 9 : r.creator ? .76 : hit >= seconds * 0.3 ? hit / seconds : target / seconds
-  const symbol =
-    symbols[r.id] ||
-    (family === 'A5Shenvii'
-      ? 'cutscene_star_event'
-      : tier >= 4 || family.startsWith('0') || family === 'A5H'
-        ? 'cutscene_star_big'
-        : tier === 1 || ['8', '9', '10', '11'].includes(family)
-          ? 'cutscene_star_small'
-          : 'cutscene_star')
+  const target = show?.lead ?? seconds * (0.33 + tier * 0.027)
+  const entry = Math.max(start, (show?.drop ?? accent) - target)
+  const hit = (show?.drop ?? accent) - entry
+  const reveal = geezer ? 7.2 / 9 : hit >= seconds * 0.3 ? hit / seconds : target / seconds
+  const symbol = tier >= 6 ? null
+    : tier === 5 ? 'cutscene_star_big'
+    : tier === 4 ? 'cutscene_star'
+    : 'cutscene_star_small'
   return {
     k,
     tier,
     a,
     b,
     c,
-    pattern: tier < 3 ? tier + 1 : pattern,
     cue: intro,
     entry,
     music,
@@ -323,11 +316,11 @@ export class Cinema {
     this.motionArt.hidden = quiet(this.o) || this.o.safe || r.id === 'geezerBgGif' || animation === art(r)
     this.motionArt.style.opacity = 0
     if (!this.motionArt.hidden) this.motionArt.src = animation
-    this.icon = new Image()
-    this.icon.src = item(s.symbol)
+    this.icon = s.symbol ? new Image() : null
+    if (this.icon) this.icon.src = item(s.symbol)
     this.revealed = false
-    this.text.innerHTML = r.pass
-      ? '<img alt="Seasoned · Unnamed’s Pass Exclusive" src="art/seasoned.webp">'
+    this.text.innerHTML = r.pass || r.discord
+      ? '<img alt="' + esc(r.name + ' · ' + r.label) + '" src="' + art(r) + '">'
       : '<div class="kicker">' +
         esc(r.name) +
         '</div><h2 class="aura-type" style="' + titleType(t) + '">' +
@@ -336,17 +329,18 @@ export class Cinema {
         esc(r.label) +
         '</p>'
     this.text.style.opacity = 0
+    this.text.hidden = true
     this.el.showModal()
-    this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, easing: 'linear' })
+    this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: quiet(this.o) ? 0 : 380, easing: 'linear' })
     this.onPlayback?.(true)
     this.mixer.busy = true
     this.mixer.ambient()
     const channel = this.mixer.play('scene', s.cue, s.entry)
     this.songChannel = s.cue === s.music ? channel : null
-    this.text.dataset.theme = r.event || r.bucket
+    this.text.dataset.theme = r.discord ? r.id : r.event || r.bucket
     this.text.style.setProperty('--scene-color', s.a)
     this.start = performance.now()
-    this.duration = quiet(this.o) && r.id !== 'geezerBgGif' ? 1650 : s.duration
+    this.duration = quiet(this.o) ? 1650 : s.duration
     this.timer = setTimeout(() => this.finish(), this.duration)
     this.last = -1000
     this.frame(this.start)
@@ -387,7 +381,7 @@ export class Cinema {
     this.last = now
     const calm = quiet(o), seconds = elapsed / 1000,
       geezer = t.r.id === 'geezerBgGif',
-      reveal = calm && !geezer ? 1 : ease((p - s.reveal) * 6),
+      reveal = calm ? 1 : ease((p - s.reveal) * 6),
       fade = calm ? 1 : clamp((1 - p) * 9)
     if ((calm || p >= s.handoff) && !this.revealed) {
       this.revealed = true
@@ -401,14 +395,22 @@ export class Cinema {
       h = this.canvas.height,
       u = Math.min(w, h)
     g.clearRect(0, 0, w, h)
-    if (seconds < 1) return
-    if (!this.motionArt.hidden) this.motionArt.style.opacity = .24 * ease((seconds - 1) * 1.5)
-    if (geezer) {
-      geezerParticles(g, u, w, h, seconds, s.particles, calm ? 0 : o.particles)
-      this.text.style.opacity = reveal * fade
+    this.text.hidden = reveal === 0
+    if (t.r.discord) {
+      const channel = this.mixer.channels.scene
+      const playing = channel.dataset.name === s.music && !channel.paused && channel.readyState >= 2
+      const audioTime = channel.currentTime - s.entry
+      const time = playing && Math.abs(audioTime - seconds) < 1 ? Math.max(0, audioTime) : seconds
+      const impact = s.reveal * s.duration / 1000
+      this.text.hidden = !calm && time < impact
+      this.text.style.opacity = calm ? 1 : ease((time - impact) * 1.8) * fade
       this.text.style.transform = 'none'
+      this.text.style.textShadow = 'none'
+      exclusive[t.r.id].draw(g, w, h, calm ? impact + 3 : time, impact, fade, o, calm)
       return
     }
+    if (!this.motionArt.hidden) this.motionArt.style.opacity = .24 * reveal
+    if (geezer && !calm) geezerParticles(g, u, w, h, seconds, s.particles, o.particles)
     g.save()
     g.globalAlpha = fade
     g.translate(w / 2, h / 2)
@@ -429,49 +431,27 @@ export class Cinema {
       : (equinox ? s.entry : 0) + seconds
     const beat = Math.max(0, (trackTime - .05) / .335)
     const pulse = calm ? .25 : Math.exp(-5.5 * (beat % 1))
-    if (t.r.creator) creatorScene(g, p, u, seconds, calm)
+    const q = calm ? 0.65 : p
+    spectacle(g, t, s, q, reveal, u, w, h, fade, calm, o.particles)
     if (event) drawEvent(g, t.r.id, s, p, u, w, h, seconds, calm)
-    if (equinox) equinoxScene(g, u, Math.floor(beat / 2), pulse, intense)
-    if (abomination) fractures(g, u, seconds, s.particles, intense, pulse)
-    const q = calm ? 0.65 : p,
-      angle = (s.k % 628) / 100
-    const bespoke = event || equinox || t.r.creator
-    if (!bespoke && !s.special && s.tier > 1) constellation(g, t.r, s, q, reveal, u, w, h, fade, calm)
-    if (!bespoke && (s.special || s.tier >= 3)) spectacle(g, t, s, q, reveal, u, w, h, fade, calm)
-    const layers = s.special || bespoke ? 0 : s.tier >= 6 ? 3 : s.tier
-    for (let j = 0; j < layers; j++) {
-      g.save()
-      g.rotate(angle + j * 0.49 + (j % 2 ? 1 : -1) * q * 1.5)
-      g.strokeStyle = [s.a, s.b, s.c][j % 3]
-      g.globalAlpha = fade * 0.59 * (1 - reveal * 0.5)
-      g.lineWidth = u * 0.0018
-      g.setLineDash(j % 2 ? [2, 8] : [])
-      const radius = u * (0.22 + 0.033 * j) * (0.7 + 0.3 * ease(q * 3) + reveal * 0.36)
-      g.beginPath()
-      if (s.pattern % 3 === 1) g.rect(-radius * 0.72, -radius * 0.72, radius * 1.44, radius * 1.44)
-      else g.ellipse(0, 0, radius, radius * (s.pattern % 3 === 0 ? 0.58 : 1), 0, q, TAU - 0.3 + q)
-      g.stroke()
-      g.restore()
-    }
-    if (!calm) {
-      const n = Math.round(Math.min(220, ((18 + 30 * s.tier) * o.particles) / 65))
+    if (equinox) equinoxScene(g, u, calm ? 0 : Math.floor(beat / 2), pulse, intense)
+    if (abomination) fractures(g, u, calm ? 0 : seconds, s.particles, intense, pulse)
+    if (t.r.id === 'alienBgImg' || t.r.id === 'orbitalBgImg' || t.r.pass || s.family === 'BlackHole')
+      constellation(g, t.r, s, q, reveal, u, w, h, fade)
+    if (!calm && s.tier < 6) {
+      const n = Math.round(([0, 8, 18, 40, 85, 165][s.tier] * o.particles) / 65)
       for (let i = 0; i < n; i++) {
-        const z = stars[i],
-          theta = TAU * z.x + angle + q * z.z
-        const distance =
-          u * ((s.special ? 0.36 : 0.05) + z.y * 0.69) * (1 - 0.55 * ease(q * 2) + reveal * 1.2)
-        const x = Math.cos(theta) * distance,
-          y = Math.sin(theta) * distance
-        g.fillStyle = s.particles[i % s.particles.length]
-        g.globalAlpha = fade * (0.5 + 0.5 * z.z) * (1 - reveal * 0.56)
-        const d = u * (0.003 + 0.009 * z.z)
-        if (s.pattern % 2) g.fillRect(x, y, d * 0.7, d * 0.7)
-        else sparkle(g, x, y, d)
+        const z = stars[i]
+        const theta = TAU * z.x + q * z.z * s.tier
+        const distance = u * (0.12 + z.y * 0.7) * (1 - 0.5 * build + reveal * 1.28)
+        g.fillStyle = s.particles[i % 3]
+        g.globalAlpha = fade * (0.46 + 0.52 * z.z) * (1 - reveal * 0.4)
+        sparkle(g, Math.cos(theta) * distance, Math.sin(theta) * distance, u * (0.002 + 0.007 * z.z))
       }
-      if ((!bespoke && !s.special || t.r.id === 'msfuBgImg') && this.icon.naturalWidth && reveal < 1) {
-        const r = u * (0.05 + 0.12 * ease(p * 2.5) + reveal * 0.18)
-        g.globalAlpha = 1 - reveal
-        g.rotate(t.r.event === 'valentines' ? Math.sin(q * 5) * 0.18 : q * 2)
+      if (this.icon?.naturalWidth && reveal < 1) {
+        const r = u * (0.07 + 0.028 * s.tier) * (0.4 + 0.6 * ease(build) + 0.9 * reveal)
+        g.globalAlpha = fade * (1 - reveal)
+        g.rotate([0, 0, 0.15, 1.57, -0.79, 2.36][s.tier] * (1 - ease(build)) + reveal * 0.5)
         g.drawImage(this.icon, -r, -r, r * 2, r * 2)
       }
     }
@@ -491,60 +471,23 @@ export class Cinema {
 
 // Scene-specific choreography is a pure function of normalized elapsed time.
 // Camera coordinates are centered, with u equal to the short screen edge.
-function constellation(g, r, s, q, reveal, u, w, h, fade, calm) {
-  const phase = q * TAU,
-    k = s.k,
-    lift = ease(q * 2),
-    gap = (0.1 + 0.4 * reveal) * u
+function constellation(g, r, s, q, reveal, u, w, h, fade) {
+  const phase = q * TAU
+  const gap = (0.1 + 0.4 * reveal) * u
   g.save()
   g.globalAlpha = fade * (0.57 - 0.23 * reveal)
   g.lineWidth = Math.max(1, u / 500)
   g.strokeStyle = s.a
-  g.fillStyle = s.b
-  if (r.id === 'equinoxBgImg') {
-    // A moving eclipse replaces the strobing black-and-white movie.
-    const radius = u * (0.15 + 0.14 * lift)
-    g.fillStyle = '#fafaff'
-    g.beginPath()
-    g.arc(0, 0, radius, 0, TAU)
-    g.fill()
-    g.fillStyle = '#040408'
-    g.beginPath()
-    g.arc((0.46 - lift * 0.46) * u, 0, radius * 0.98, 0, TAU)
-    g.fill()
-    g.fillStyle = '#fdffe9'
-    g.fillRect(-w * 0.6, -u * 0.001, w * 1.2, u * 0.002)
-  } else if (r.id === 'alienBgImg') {
+  if (r.id === 'alienBgImg') {
     g.font = '600 ' + u * 0.028 + 'px monospace'
     for (let i = 0; i < 32; i++) {
       const y = (i / 32 - 0.5) * h,
-        x = Math.sin(i * k + phase) * w * 0.44
+        x = Math.sin(i * s.k + phase) * w * 0.44
       g.fillStyle = i % 2 ? s.a : s.c
       g.fillRect(x, y, u * (0.03 + stars[i].z * 0.19), u * 0.002)
       if (i % 6 === 0) g.fillText('404', x, y - u * 0.01)
     }
-  } else if (r.event === 'summer') {
-    for (let j = 0; j < 6; j++) {
-      g.beginPath()
-      for (let i = 0; i <= 80; i++) {
-        const x = (i / 80 - 0.5) * w * 1.3
-        g.lineTo(x, u * (0.23 + j * 0.03 + Math.sin((x / u) * 6 + phase + j * 0.6) * 0.06))
-      }
-      g.stroke()
-    }
-  } else if (r.event || r.id === 'fircraBgImg') {
-    const glyph =
-      { valentines: '\uf004', easter: '\uf7fb', halloween: '\uf6e2', christmas: '\uf2dc' }[r.event] ||
-      '\uf005'
-    g.font = '900 ' + Math.max(14, u * 0.036) + 'px OrbitIcons'
-    g.fillStyle = s.a
-    g.textAlign = 'center'
-    for (let j = 0; j < 11; j++) {
-      const a = phase * 0.29 + (TAU * j) / 11,
-        d = u * (0.25 + reveal * 0.22 + 0.035 * Math.sin(phase + j))
-      g.fillText(glyph, Math.cos(a) * d, Math.sin(a) * d)
-    }
-  } else if (s.family === 'BlackHole' || r.pass || r.id === 'orbitalBgImg') {
+  } else {
     g.rotate(-0.32)
     for (let j = 0; j < 8; j++) {
       g.strokeStyle = j % 2 ? '#ffbe5d' : s.b
@@ -564,27 +507,6 @@ function constellation(g, r, s, q, reveal, u, w, h, fade, calm) {
     g.beginPath()
     g.arc(0, 0, u * 0.15, 0, TAU)
     g.fill()
-  } else if (s.tier >= 3) {
-    g.rotate(phase * 0.17)
-    for (let j = 0; j < 12; j++) {
-      g.rotate(TAU / 12)
-      g.beginPath()
-      g.moveTo(0, gap)
-      g.lineTo(u * 0.019, gap + 0.09 * u)
-      g.lineTo(0, gap + (0.15 + stars[j].x * 0.15) * u)
-      g.lineTo(-u * 0.019, gap + 0.09 * u)
-      g.closePath()
-      g.strokeStyle = j % 2 ? s.a : s.c
-      g.stroke()
-    }
-  }
-  if (!calm) {
-    const stage = clamp(q / s.reveal)
-    g.globalAlpha = fade * 0.55 * (1 - reveal)
-    g.strokeStyle = s.c
-    g.beginPath()
-    g.arc(0, 0, u * (0.5 - 0.33 * ease(stage)), 0, TAU * stage)
-    g.stroke()
   }
   g.restore()
 }

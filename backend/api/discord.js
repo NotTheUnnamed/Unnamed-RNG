@@ -1,7 +1,13 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 const ownerId = '611204110955446301'
-const qbearId = '848614538873405480'
+const supporterIds = new Set([
+  '848614538873405480', // qbear
+  '1001560164635258900', // Zeefir
+  '855777460163444817', // Light
+  '1248988886605103222', // Mythic
+  '478866862537441291', // Blodhest
+])
 const oneHour = 3600_000
 const csrfCookie = '__Host-rng-discord'
 const credential = /^[A-Za-z0-9_-]{43}$/
@@ -88,13 +94,13 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end()
   if (!cfg.key) return res.status(503).json({ error: 'The Discord service still needs to be configured.' })
   if (action === 'status') {
+    res.setHeader('X-RNG-Auth-Version', '2')
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
     const proof = req.headers['x-discord-proof']
     const session = unseal(cfg.key, 'session', token)
     if (!session || !credential.test(proof || '') || !equal(session.challenge, proofOf(proof))) return authFailed(res)
-   const owner = session.id === ownerId
+    const owner = session.id === ownerId
     const admin = owner || cfg.admins.has(session.username + ':' + session.id)
-    const qbear = session.id === qbearId
 
     return res.status(200).json({
       username: session.username,
@@ -103,7 +109,7 @@ export default async function handler(req, res) {
       expiresIn: Math.max(0, session.expires - Date.now()),
       admin,
       owner,
-      qbear,
+      supporter: supporterIds.has(session.id),
     })
   }
   if (action === 'start') {

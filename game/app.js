@@ -1,6 +1,6 @@
 import * as v from './views.js'
 import { $, btn, icon, num, prefs, esc } from './views.js'
-import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCenter } from './catalog.js'
+import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCenter, supporterId } from './catalog.js'
 import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
 import { modifiers, triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
@@ -13,7 +13,7 @@ import { profile, updateCreator, portrait, freezeDecoration } from './profile.js
 import { song } from './music.js'
 import { integer } from './rng.js'
 import { defaults } from './preferences.js'
-import { syncControl, setupControls } from './controls.js'
+import { paintWhenIdle, syncControl, setupControls } from './controls.js'
 import { showBuffs } from './buffs.js'
 import { crateInfo, spinCrate } from './crates.js'
 import { preload } from './preload.js'
@@ -48,6 +48,7 @@ let uiTimer,
   tipIndex = 0,
   stageMode = 'equipment'
 let discordAccount
+let afterRevealNotice
 const discordReturnError = acceptDiscordReturn()
 let titleTab = 'Storage',
   questSelection = 0,
@@ -75,7 +76,17 @@ const html = (sel, text) => {
   }
 }
 const send = (type, id, value) => worker?.postMessage({ type, id, value })
-cinema.onPlayback = (active) => send('scene', null, active)
+cinema.onPlayback = (active) => {
+  send('scene', null, active)
+  if (!active && worker && loader.hidden) {
+    apply()
+    render()
+    refreshList()
+    if (showingStock()) requestCopies(copyCursor?.anchor, copyCursor?.back)
+    if (afterRevealNotice && !document.hidden) toast(afterRevealNotice)
+    afterRevealNotice = null
+  }
+}
 function toast(text) {
   clearTimeout(toastTimer)
   set('#toast', text)
@@ -96,7 +107,12 @@ function open(key, title, body) {
   dialog.scrollTop = 0
   dialog.querySelector('button').focus()
 }
-function confirmAction(title, body, callback, { label = 'Confirm', danger = false } = {}) {
+function confirmAction(title, body, callback, { label = 'Confirm', danger = false, optional = false } = {}) {
+  if (optional && !s.settings.warnings) {
+    dialog.close()
+    callback()
+    return
+  }
   open(
     'confirm',
     title,
@@ -188,8 +204,10 @@ async function serverTime() {
     })
     await res.arrayBuffer()
     const stamp = Date.parse(res.headers.get('Date')) + 1000 * (Number(res.headers.get('Age')) || 0)
-    if (res.ok && Number.isFinite(stamp)) {
-      const diff = Math.round(stamp + 500 - (before + Date.now()) / 2)
+    const after = Date.now()
+    // A suspended tab can resume long after the server sent this response.
+    if (res.ok && Number.isFinite(stamp) && after >= before && after - before < 3500) {
+      const diff = Math.round(stamp + 500 - (before + after) / 2)
       offset = Math.abs(diff) < 2000 ? 0 : diff
       if (worker) worker.postMessage({ type: 'time', offset })
     }
@@ -209,7 +227,7 @@ function sync() {
 // retained, and a slow network response cannot overwrite a newer scene.
 let backIndex = 0,
   backRequest
-function backdrop(key) {
+function backdrop(key, printed = false) {
   if (key === wallKey) return
   wallKey = key
   const picture = (backRequest = new Image())
@@ -217,6 +235,7 @@ function backdrop(key) {
     if (backRequest !== picture) return
     const pair = [$('#wall'), $('#echo')]
     backIndex = 1 - backIndex
+    pair[backIndex].classList.toggle('printed', printed)
     pair[backIndex].style.backgroundImage = 'url("' + picture.src + '")'
     // CSS position percentages align the same point on the image and viewport.
     // Move that point to the viewport center, including when cover crops the sides.
@@ -227,12 +246,7 @@ function backdrop(key) {
   }
   picture.src = key
 }
-function apply(results = []) {
-  if (!s) return
-  const o = s.settings
-  const key = JSON.stringify(o) + cal.key
-  const eq = titles.get(s.equipped)?.r
-  const event = o.decorations ? cal.active[0] : null
+function paintBackdrop(visible, event, o) {
   const theme = {
     winter: 'blizzard',
     valentines: 'heart',
@@ -242,7 +256,6 @@ function apply(results = []) {
     halloween: 'pumpkinhollow',
     christmas: 'norsta',
   }[event?.id]
-  const visible = eq
   const base =
     tab === 'pass' || tab === 'quests'
       ? 'celestialchorus'
@@ -260,8 +273,22 @@ function apply(results = []) {
         : tab === 'roll'
           ? 'art/menu-nebula.webp'
         : 'art/cards/' + (theme || base) + '.webp',
+    tab === 'roll' && !!visible?.discord,
   )
   document.body.classList.toggle('equipped', !!visible && tab === 'roll')
+}
+function startReveal() {
+  if (!cinema.queue.size || document.hidden) return
+  cinema.blocked = false
+  cinema.next()
+}
+const revealing = () => !!cinema.current || !!cinema.queue.size
+function apply(results = []) {
+  if (!s) return
+  const o = s.settings
+  const key = JSON.stringify(o) + cal.key
+  const eq = titles.get(s.equipped)?.r
+  const event = o.decorations ? cal.active[0] : null
   if (lastSettings !== key) {
     sky.apply(o, cal)
     audio.configure(o)
@@ -277,18 +304,20 @@ function apply(results = []) {
     mute.setAttribute('aria-label', mute.title)
     lastSettings = key
   }
-  // The loading song stays in control while the saved equipment arrives.
-  if (!loader.hidden) return
-  // Start any reveal before updating the soundtrack so its opening cue plays first.
-  if (o.cinema) {
+  // Queue the reveal before changing any visible equipment or starting music.
+  if (loader.hidden && o.cinema && results.length) {
+    cinema.blocked = true
     for (const h of results) {
       const t = titles.get(h.id)
       if (!triggersScene(t.r, h.first, o)) continue
-      if (dialog.open) dialog.close()
-      cinema.blocked = false
       cinema.enqueue(t, !t.r.pass)
     }
+    if (cinema.queue.size) paintWhenIdle(startReveal)
+    else cinema.blocked = dialog.open
   }
+  if (!revealing()) paintBackdrop(eq, event, o)
+  // The loading song stays in control while the saved equipment arrives.
+  if (!loader.hidden) return
   const menuMusic = {
     winter: 'main',
     valentines: 'main',
@@ -489,6 +518,24 @@ function receiveCopies(data) {
   $('[data-do=copyBack]').disabled = !result.before
   $('[data-do=copyNext]').disabled = !result.after
 }
+function paintGame(drops) {
+  render()
+  html(
+    '#drops',
+    drops.map((x, i) => x.id
+      ? '<button data-do="pickup" data-id="' + i + '" data-at="' + x.at +
+        '"><img alt="" src="' + item(brews.get(x.id).image) + '">Collect ' +
+        brews.get(x.id).name + '</button>'
+      : '').join(''),
+  )
+  if (!document.hidden) {
+    announce()
+    clocks()
+  }
+}
+function paintList() {
+  view?.draw()
+}
 function selectCopy(i) {
   copySelected = copyRows[i]
   if (!copySelected) return
@@ -509,6 +556,7 @@ function renderQuests() {
       ?.focus({ preventScroll: true })
 }
 function render() {
+  if (revealing()) return
   const level = levelOf(s.pass.xp),
     n = s.pass.number,
     bar = xpFor(level),
@@ -559,7 +607,9 @@ function render() {
       $('#stage').dataset.roll = stageKey
       html(
         '#stage',
-        '<div class="disc"></div><div class="result show' +
+        t.r.discord
+          ? '<img class="exclusivePoster" src="' + art(t.r) + '" alt="' + esc(t.r.label) + '">'
+          : '<div class="disc"></div><div class="result show' +
           (shown?.saved === false ? ' discarded' : '') +
           '" data-tier="' +
           t.r.bucket +
@@ -644,7 +694,7 @@ function receive({ data }) {
     return
   }
   if (data.inventory) {
-    receiveCopies(data)
+    paintWhenIdle(receiveCopies, data)
     return
   }
   if (!data.state) return
@@ -682,18 +732,23 @@ function receive({ data }) {
     go(tab)
   }
   apply(document.hidden ? [] : data.results)
-  const autoClick = playing && s.auto && (!document.hidden || s.settings.background)
+  const live = !document.hidden || s.settings.alwaysLoaded
+  const autoClick = playing && s.auto && live && (!document.hidden || s.settings.background)
   const manualClick = data.kind === 'roll' && !document.hidden
-  if (data.changed && !cinema.current && (autoClick || manualClick)) audio.play('roll', 'click')
+  if (data.changed && !revealing() && (autoClick || manualClick)) audio.play('roll', 'click')
   if (
-    !document.hidden &&
+    live && !revealing() &&
     showingStock() &&
     (data.changed ||
       ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind))
   )
     requestCopies(copyCursor?.anchor, copyCursor?.back)
-  if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
-  if (!document.hidden) {
+  if (data.notes?.length) {
+    const notice = data.notes.slice(0, 3).join(' · ')
+    if (revealing()) afterRevealNotice = notice
+    else toast(notice)
+  }
+  if (live) {
     if (data.kind === 'openCrate' && dialogKey === 'crate' && dialog.open) {
       if (data.drop) {
         const crate = crateTypes[data.drop.type]
@@ -703,8 +758,11 @@ function receive({ data }) {
         spin.play()
       } else showCrates()
     }
-    if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
-      toast('Discovered ' + titles.get(s.history[0].id).name)
+    if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll') {
+      const notice = 'Discovered ' + titles.get(s.history[0].id).name
+      if (revealing()) afterRevealNotice = notice
+      else toast(notice)
+    }
     if (
       data.kind === 'claim' &&
       s.pass.claimed > old.pass.claimed &&
@@ -716,7 +774,7 @@ function receive({ data }) {
         [{ borderColor: '#fff', transform: 'translateY(-4px)' }, { transform: 'none' }],
         500,
       )
-    if (view) {
+    if (view && !revealing()) {
       if (
         (tab === 'titles' &&
           ((data.changed && ['Newest', 'Quantity'].includes(prefs.sort)) ||
@@ -725,8 +783,8 @@ function receive({ data }) {
         tab === 'pass' ||
         tab === 'stats'
       )
-        refreshList()
-      else if (data.kind !== 'tick' || tab === 'titles') view.draw()
+        paintWhenIdle(refreshList)
+      else if (data.kind !== 'tick' || tab === 'titles') paintWhenIdle(paintList)
     }
     if (
       tab === 'settings' &&
@@ -740,27 +798,7 @@ function receive({ data }) {
         syncControl(input)
       }
     }
-    render()
-    html(
-      '#drops',
-      data.drops
-        .map((x, i) =>
-          x.id
-            ? '<button data-do="pickup" data-id="' +
-              i +
-              '" data-at="' +
-              x.at +
-              '"><img alt="" src="' +
-              item(brews.get(x.id).image) +
-              '">Collect ' +
-              brews.get(x.id).name +
-              '</button>'
-            : '',
-        )
-        .join(''),
-    )
-    announce()
-    clocks()
+    paintWhenIdle(paintGame, data.drops)
   }
 }
 
@@ -775,6 +813,7 @@ function activate(id, n) {
       'Use ' + p.name + '?',
       num(n) + ' × ' + v.effect(p) + '. This consumes the selected potions.',
       () => send('use', id, n),
+      { optional: true },
     )
   else {
     dialog.close()
@@ -949,6 +988,7 @@ document.addEventListener('click', (e) => {
       break
     }
     case 'replay':
+      if (id === supporterId && !s.owned[id]) break
       dialog.close()
       cinema.blocked = false
       cinema.enqueue(titles.get(id))
@@ -989,8 +1029,7 @@ document.addEventListener('click', (e) => {
     case 'copyLock': {
       const copy = copySelected
       if (!copy) break
-      const equipped = s.equipped === copy.id && s.stock.equipped === copy.serial
-      send(action, action === 'copyEquip' && equipped ? null : copy.id, copy.serial)
+      send(action, action === 'copyEquip' && id === 'unequip' ? null : copy.id, copy.serial)
       break
     }
     case 'copyDiscard': {
@@ -1006,6 +1045,13 @@ document.addEventListener('click', (e) => {
     case 'badgeSelect':
       prefs.achievement = id
       refreshList()
+      break
+    case 'collector':
+      prefs.stats = 'Achievements'
+      prefs.badgeSearch = ''
+      prefs.achievement = b.dataset.achievement
+      go('stats')
+      view.jump(rows.findIndex((row) => row.name === prefs.achievement))
       break
     case 'badgeClaim':
       send(action, id)
@@ -1029,8 +1075,10 @@ document.addEventListener('click', (e) => {
     case 'questReroll': {
       const { day, slots } = s.daily
       const index = Number(id)
-      confirmAction('Reroll this quest?', 'The new quest starts at zero progress.', () =>
-        send(action, id, { day, key: slots[index].id }),
+      confirmAction(
+        'Reroll this quest?', 'The new quest starts at zero progress.',
+        () => send(action, id, { day, key: slots[index].id }),
+        { optional: true },
       )
       break
     }
@@ -1217,7 +1265,8 @@ document.addEventListener('visibilitychange', () => {
   if (!s) return
   send('visibility', null, document.hidden)
   if (document.hidden) {
-    if (!cinema.current) audio.pause()
+    cinema.clear(true)
+    audio.pause()
     clearTimeout(uiTimer)
   } else {
     audio.ambient()
@@ -1246,15 +1295,18 @@ window.addEventListener('pageshow', (e) => {
 })
 function introChoice() {
   const reduced = $('#bootReduced')
-  reduced.onchange = () => {
-    reduced.dataset.changed = 'true'
+  reduced.checked = s.settings.reduced
+  if (!s.settings.warnings) {
+    $('#loadSequence').hidden = false
+    return reduced.checked
   }
+  $('#warning').hidden = false
   return new Promise((resolve) => {
     $('#loadStart').onclick = () => {
       $('#warning').hidden = true
       $('#loadSequence').hidden = false
       const fools = cal.key.includes('fools')
-      const songs = [...new Set(Array.from(groups.values(), (r) => song(r, fools)).filter(Boolean))]
+      const songs = [...new Set([...groups.values()].filter((r) => !r.discord).map((r) => song(r, fools)).filter(Boolean))]
       audio.fadeInMenu(songs[integer(songs.length)])
       resolve(reduced.checked)
     }
@@ -1337,7 +1389,10 @@ function showDiscordAccount(account) {
   set('#discordLabel', account ? 'Discord · ' + account.username + ' · Sign out' : 'Sign in with Discord')
   const name = account?.displayName || account?.username || 'Guest'
   set('#playerName', name)
-  $('#playerName').title = name
+  const card = $('.player-card')
+  card.title = name + ' · ' + (account ? 'Sign out of Discord' : 'Sign in with Discord')
+  card.setAttribute('aria-label', card.title)
+  card.querySelector('i').className = account ? 'fa-solid fa-right-from-bracket' : 'fa-brands fa-discord'
   const avatar = $('#playerAvatar')
   avatar.hidden = true
   avatar.onload = () => { avatar.hidden = false }
@@ -1349,6 +1404,10 @@ function showDiscordAccount(account) {
     discordProfileExpiry = setTimeout(signOutDiscord, account.expiresIn)
 }
 async function signOutDiscord() {
+  if (discordAccount?.supporter) {
+    if (dialogKey === 'title' || dialogKey === 'copy') dialog.close()
+    if (cinema.current?.t.id === supporterId) cinema.clear()
+  }
   discordLogout()
   showDiscordAccount(null)
   await operator('logout')
@@ -1372,6 +1431,8 @@ async function toggleTerminal() {
             '\n' +
             (cal.active.map((e) => e.name).join(' · ') || 'No annual event'),
           preview: (title) => {
+            if (title.id === supporterId && !s.owned[title.id])
+              throw Error('Sign in with a supporter account to preview this title.')
             dialog.close()
             cinema.blocked = false
             cinema.enqueue(title)
@@ -1395,7 +1456,6 @@ async function start() {
   showTip()
   const tipsTimer = setInterval(showTip, 3500)
   try {
-    const intro = introChoice()
     if (navigator.locks)
       await new Promise((resolve, reject) => {
         navigator.locks
@@ -1432,12 +1492,8 @@ async function start() {
       }
       worker.postMessage({ type: 'init', legacy, hidden: document.hidden, offset })
     })
-    ready
-      .then(() => {
-        if (!$('#bootReduced').dataset.changed) $('#bootReduced').checked = s.settings.reduced
-      })
-      .catch(() => {})
-    const [, reduced] = await Promise.all([ready, intro])
+    await ready
+    const reduced = await introChoice()
     if (reduced !== s.settings.reduced) send('setting', 'reduced', reduced)
     progress(1, 'Preparing asset cache')
     await loadAssets()

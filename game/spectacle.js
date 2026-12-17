@@ -223,44 +223,147 @@ function specialArt(g, mode, name, p, open, phase, w, h) {
   }
 }
 
-export function spectacle(g, t, s, q, reveal, unit, width, height, fade, calm) {
+// A thin flare, orbiting beads, a diamond aperture and an electric dial.
+// Each stage has its own silhouette, movement and impact.
+function anticipation(g, s, p, phase, open, alpha) {
+  g.save()
+  g.globalCompositeOperation = 'lighter'
+  g.globalAlpha = alpha * (.47 + .38 * p)
+  const spread = .14 + .035 * s.tier + open * .3
+  core(g, spread, ['white', s.a, 'transparent'])
+  g.lineWidth = .0018
+  if (s.tier <= 2) {
+    g.scale(1, .023)
+    core(g, .1 + .48 * p + open * .48, ['white', s.b, 'transparent'])
+  } else if (s.tier === 3) {
+    for (let i = 0; i < 3; i++) {
+      g.save()
+      g.rotate(i * Math.PI / 3 + phase * .36)
+      const radius = .32 - .09 * p + open * .34
+      const a = i * 2.4 + phase * 2.5
+      g.strokeStyle = s.particles[i]
+      ring(g, radius, a - 4.8, 4.8, radius * .42)
+      g.translate(radius * Math.cos(a), radius * .42 * Math.sin(a))
+      core(g, .026, ['white', s.c, 'transparent'])
+      g.restore()
+    }
+  } else if (s.tier === 4) {
+    g.rotate(Math.PI / 4)
+    for (let j = 0; j < 5; j++) {
+      const d = .14 + .046 * j + (1 - p) ** 2 * .34 + open * .45
+      g.save()
+      g.rotate((1 - p) * (j - 2) * .64 + open * j * .16)
+      g.strokeStyle = s.particles[j % 3]
+      g.lineWidth = j === 1 ? .005 : .0018
+      for (let side = 0; side < 4; side++) {
+        g.rotate(Math.PI / 2)
+        path(g, [[-d * .73, d], [d, d], [d, d * .94]])
+        g.fillStyle = s.c
+        path(g, [[d, d], [d - .047, d], [d, d - .047]], true)
+      }
+      g.restore()
+    }
+  } else {
+    for (let band = 0; band < 3; band++) {
+      const r = .18 + band * .073 + open * .32
+      g.rotate(phase * (band === 1 ? -2 : 1.1))
+      g.strokeStyle = s.particles[band]
+      g.lineWidth = .0018
+      ring(g, r)
+      ring(g, r + .009)
+      for (let j = 0; j < 64; j++) {
+        g.rotate(tau / 64)
+        const long = j % 8 === 0
+        g.fillStyle = long ? 'white' : s.particles[band]
+        g.fillRect(-.0016, r + .015, .0032, long ? .035 : .009)
+        if (long) ring(g, r - .012, .04, tau / 8 - .08)
+      }
+    }
+    // Continuous jagged filaments avoid a random flash between frames.
+    for (let i = 0; i < 9; i++) {
+      g.rotate(tau / 9)
+      g.beginPath()
+      for (let j = 0; j < 36; j++) {
+        const d = j / 35
+        const bend = .06 * Math.sin(phase * 4 + d * 9 + i) + .023 * Math.cos(j * 21 + i + phase * 7)
+        g.lineTo(.18 + d * .67 + open * .36, bend * (.4 + d))
+      }
+      g.strokeStyle = s.particles[i % 3]
+      g.globalAlpha = alpha * .23
+      g.lineWidth = .009
+      g.stroke()
+      g.globalAlpha = alpha * .86
+      g.lineWidth = .0016
+      g.stroke()
+    }
+  }
+  g.restore()
+}
+
+// For million-class rolls the entire field spirals into a dark horizon.
+function vortex(g, s, phase, p, open, fade, density) {
+  const hole = .17 - .07 * p ** 3 + open * .24
+  g.save()
+  g.rotate((s.k % 5 - 2) * .21)
+  g.globalCompositeOperation = 'lighter'
+  g.globalAlpha = fade * (.82 - open * .43)
+  core(g, hole * 2.8, ['transparent', '#040312', s.a, s.b, 'transparent'])
+  g.scale(1, .68 + p * .28)
+  const strands = 14 + Math.round(density * .55)
+  for (let i = 0; i < strands; i++) {
+    g.save()
+    const z = i / strands
+    g.rotate(phase * (1.5 + z * .24) + i * 2.4)
+    g.beginPath()
+    g.moveTo(hole, 0)
+    g.bezierCurveTo(hole, .21, -.27, .24 + z * .27, -.68 - z * .32, -.16)
+    g.strokeStyle = s.particles[i % 3]
+    g.lineWidth = i % 5 ? .0015 : .013
+    g.globalAlpha = fade * (.24 + .52 * z) * (1 - .65 * open)
+    g.stroke()
+    g.restore()
+  }
+  g.globalCompositeOperation = 'source-over'
+  g.globalAlpha = fade
+  g.fillStyle = '#03020c'
+  g.beginPath()
+  g.arc(0, 0, hole, 0, tau)
+  g.fill()
+  g.strokeStyle = '#f0f6ff'
+  g.lineWidth = .0026
+  ring(g, hole)
+  g.rotate(-.25)
+  g.scale(1, .05)
+  g.globalCompositeOperation = 'lighter'
+  core(g, hole * 4.6, ['white', s.c, s.b, 'transparent'])
+  g.restore()
+}
+
+export function spectacle(g, t, s, q, reveal, unit, width, height, fade, calm, density) {
   g.save()
   g.scale(unit, unit)
   const p = Math.min(q / s.reveal, 1),
     phase = q * tau
-  g.globalAlpha = fade * (1 - 0.76 * reveal)
+  g.globalAlpha = fade * (1 - .76 * reveal)
   g.strokeStyle = s.b
   g.fillStyle = s.a
   g.textAlign = 'center'
-  g.lineWidth = 0.0016
-  if (s.special) specialArt(g, s.special, t.name, p, reveal, phase, width / unit, height / unit)
-  else {
-    // A rotating compass, then a receding tunnel and a second bank of
-    // counter-rotating apertures for the billion classes.
-    const rings = s.tier >= 8 ? 3 : s.tier >= 6 ? 2 : 1
-    for (let band = 0; band < rings; band++) {
-      g.save()
-      g.rotate(phase * (band % 2 ? -1 : 1) * (0.27 + band * 0.2))
-      const count = 8 + s.tier * 3
-      for (let i = 0; i < count; i++) {
-        g.rotate(tau / count)
-        g.strokeStyle = [s.a, s.b, s.c][(band + i) % 3]
-        const d = 0.16 + band * 0.085 + 0.16 * (1 - p) + 0.3 * reveal
-        const tip = d + (i % 4 === 0 ? 0.13 : 0.03)
-        path(g, [
-          [-0.008, d],
-          [0, tip],
-          [0.008, d],
-        ])
-        if (s.tier >= 5) ring(g, d - 0.012, 0, (tau / count) * 0.6)
-        if (s.tier >= 8)
-          path(g, [
-            [-0.07, tip],
-            [0.04, tip + 0.25],
-            [0.07, tip + 0.01],
-          ])
-      }
-      g.restore()
+  g.lineWidth = .0016
+  if (s.tier < 6) anticipation(g, s, p, phase, reveal, g.globalAlpha)
+  else if (!s.special && t.r.id !== 'equinoxBgImg')
+    vortex(g, s, phase, p, reveal, fade, calm ? 0 : density)
+  if (s.special) {
+    g.save()
+    specialArt(g, s.special, t.name, p, reveal, phase, width / unit, height / unit)
+    g.restore()
+  }
+  if (s.tier >= 3 && s.tier < 6 && !calm && reveal > 0) {
+    for (let i = 0; i < s.tier - 2; i++) {
+      const wave = Math.max(0, (q - s.reveal - i * .042) * 3.4)
+      g.strokeStyle = s.particles[i]
+      g.globalAlpha = fade * .76 * Math.max(0, 1 - wave)
+      g.lineWidth = .003 + wave * .012
+      ring(g, .12 + wave)
     }
   }
   if (s.tier >= 6 && !calm) {
@@ -287,7 +390,7 @@ export function spectacle(g, t, s, q, reveal, unit, width, height, fade, calm) {
       }
       g.restore()
     }
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < Math.round(density * 1.6); i++) {
       const a = i * 2.4,
         z = (i * 0.371 + q * 2) % 1
       const far = 0.2 + z * z * 1.1,

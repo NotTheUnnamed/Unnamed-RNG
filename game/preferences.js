@@ -11,6 +11,7 @@ export const settings = {
     skip: ['Skip titles below odds of 1 in', 0, 50000000000, 1, 0],
   },
   Graphics: {
+    alwaysLoaded: ['Keep the game loaded in the background', true],
     quality: ['Animation quality', ['Minimal', 'Standard', 'High', 'Ultra'], 1],
     particles: ['Particle density', 0, 100, 5, 45],
   },
@@ -32,6 +33,7 @@ export const settings = {
   },
   Events: { decorations: ['Seasonal themes and decorations', true] },
   Accessibility: {
+    warnings: ['Show startup and gameplay warnings', true],
     reduced: ['Reduce motion', false],
     safe: ['Photosensitive mode', true],
     shake: ['Camera shake', false],

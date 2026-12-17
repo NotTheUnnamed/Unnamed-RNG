@@ -1,3 +1,42 @@
+// Keep native click targets (including their position in a sorted list) intact
+// from press through click. Only the latest paint of each panel is needed.
+let pressed, releaseTimer
+const pending = new Map()
+export function paintWhenIdle(paint, value) {
+  if (pressed != null) pending.set(paint, value)
+  else paint(value)
+}
+function releasePress() {
+  clearTimeout(releaseTimer)
+  pressed = null
+  const paints = [...pending]
+  pending.clear()
+  for (const [paint, value] of paints) paint(value)
+}
+function press(e, key) {
+  if (!e.target.closest?.('button:enabled')) return
+  clearTimeout(releaseTimer)
+  pressed = key
+}
+function releaseAfterClick(key, delay = 0) {
+  // Also cover releases outside the button that won't dispatch a click.
+  if (pressed === key) releaseTimer = setTimeout(releasePress, delay)
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.isPrimary && e.button === 0) press(e, e.pointerId)
+}, true)
+window.addEventListener('pointerup', (e) => releaseAfterClick(e.pointerId, e.pointerType === 'touch' ? 350 : 0), true)
+window.addEventListener('pointercancel', (e) => {
+  if (pressed === e.pointerId) releasePress()
+}, true)
+document.addEventListener('keydown', (e) => {
+  if (!e.repeat && e.code === 'Space') press(e, 'Space')
+}, true)
+window.addEventListener('keyup', (e) => releaseAfterClick(e.code), true)
+window.addEventListener('click', releasePress)
+window.addEventListener('blur', releasePress)
+document.addEventListener('visibilitychange', releasePress)
+
 let active
 export function closeList() {
   if (!active) return

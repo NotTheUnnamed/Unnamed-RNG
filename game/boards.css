@@ -53,6 +53,11 @@
 .storagePreview > p {
   padding: 1.1rem;
 }
+.rewardPoster {
+  width: 100%;
+  max-height: 30vh;
+  object-fit: contain;
+}
 .copyPoster {
   position: relative;
   isolation: isolate;

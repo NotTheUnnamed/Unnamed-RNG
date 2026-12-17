@@ -18,6 +18,17 @@ export const creator = {
   image: 'creator',
   music: 'unnamed',
   creator: true,
+  discord: true,
+  odds: null,
+}
+export const supporter = {
+  id: 'supporter',
+  type: 'Supporter',
+  titles: ['Supporter'],
+  bucket: 'legacy',
+  poster: 'art/cards/supporter.png',
+  music: 'Petrichor',
+  discord: true,
   odds: null,
 }
 export const groups = new Map(),
@@ -45,9 +56,9 @@ export const buckets = {
   pass: 'Unnamed Pass',
   legacy: 'Legacy',
 }
-for (const r of [...rarities, seasoned, creator]) {
+for (const r of [...rarities, seasoned, creator, supporter]) {
   r.name = r.type.split(' [')[0]
-  r.label = r.creator ? 'Creator exclusive' : r.pass ? classification : r.type.slice(r.name.length + 2, -1)
+  r.label = r.discord ? r.name + ' exclusive' : r.pass ? classification : r.type.slice(r.name.length + 2, -1)
   r.rank = r.odds ? r.odds * (r.gate || 1) : Number.MAX_SAFE_INTEGER
   r.entries = r.titles.map((name) => {
     const id = r.id + ':' + name
@@ -58,6 +69,7 @@ for (const r of [...rarities, seasoned, creator]) {
   })
   groups.set(r.id, r)
 }
+export const supporterId = supporter.entries[0].id
 export const collection = [...titles.values()]
 // Kept only to migrate saved copies from earlier releases.
 export const removedTitle = 'lubjubBgImg:LubJub'
@@ -66,7 +78,7 @@ export const byClass = Object.keys(buckets).flatMap((key) =>
   collection.filter((t) => t.r.bucket === key),
 )
 export const art = (r) =>
-  r.pass ? 'art/seasoned.webp' : r.image ? 'art/cards/' + r.image + '.webp' : 'art/blackridge.svg'
+  r.poster || (r.pass ? 'art/seasoned.webp' : r.image ? 'art/cards/' + r.image + '.webp' : 'art/blackridge.svg')
 const animatedPosters = new Set(['equinox', 'geezer', 'tidwav'])
 export const animatedArt = (r) =>
   animatedPosters.has(r.image) ? 'art/motion/' + r.image + '.gif' : art(r)
@@ -170,4 +182,4 @@ export function posterCenter(path) {
 export const item = (name) => 'art/items/' + name + '.webp'
 export const track = (name) => 'art/music/' + name + '.mp3'
 export const playable = (r, active) =>
-  !r.legacy && !r.pass && !r.creator && !r.descended && (!r.event || active.includes(r.event))
+  !r.legacy && !r.pass && !r.discord && !r.descended && (!r.event || active.includes(r.event))

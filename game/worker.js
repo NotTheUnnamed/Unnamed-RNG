@@ -2,7 +2,7 @@ import { Engine, ingredients } from './engine.js'
 import { Store } from './storage.js'
 import { Stock, importStock, stockAbility } from './stock.js'
 import { blank, decode, validate } from './save.js'
-import { brews, groups } from './catalog.js'
+import { brews, creator, supporter, supporterId } from './catalog.js'
 import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
 import { verifiedDiscord } from './discord.js'
@@ -17,38 +17,30 @@ let game,
   chain = Promise.resolve(),
   stopped = false
 
-function awardQbear(game) {
-  const { s } = game
-  const awarded = []
-
-  for (const groupId of ['qbearBgImg', 'xbearBgImg', 'equinoxBgImg']) {
-    const group = groups.get(groupId)
-    if (!group) continue
-
-    for (const t of group.entries) {
-      if (s.owned[t.id]) continue
-
-      const record = {
-        roll: s.rolls,
-        luck: 1,
-        time: s.clock,
-      }
-
-      s.owned[t.id] = 1
-      s.discoveries[t.id] ??= record
-      game.onCopy(t.id, record)
-      awarded.push(t)
-    }
+// The copy persists with its original timestamp, but a save is never proof of membership.
+let supporterUntil = 0
+const hasAccess = () => Date.now() < supporterUntil
+function playerState(s) {
+  if (!s.owned[supporterId] || hasAccess()) return s
+  const withoutTitle = (map) => {
+    const copy = { ...map }
+    delete copy[supporterId]
+    return copy
   }
-
-  if (awarded.length) {
-    game.recount()
-    game.note(
-      awarded.length + ' exclusive Qbear titles unlocked!'
-    )
+  const meta = { ...s.stock, heads: withoutTitle(s.stock.heads), locks: withoutTitle(s.stock.locks) }
+  const equipped = s.equipped === supporterId ? null : s.equipped
+  if (!equipped) {
+    meta.equipped = null
+    meta.equippedLocked = false
   }
-
-  return awarded
+  return {
+    ...s,
+    stock: meta,
+    equipped,
+    owned: withoutTitle(s.owned),
+    discoveries: withoutTitle(s.discoveries),
+    favorites: s.favorites.filter((id) => id !== supporterId),
+  }
 }
 
 // Wall time includes sleep. A monotonic lower bound protects settled periods
@@ -88,8 +80,8 @@ self.onmessage = ({ data }) => enqueue(data)
 function schedule() {
   clearTimeout(timer)
   const s = game.s
-  // Batch silent background rolls, but send audible rolls as they happen.
-  const batch = game.hidden && (!s.settings.volume || !s.settings.roll)
+  // Low-power mode settles every due roll at its scheduled time in a batch.
+  const batch = game.hidden && !s.settings.alwaysLoaded
   const delay = game.running ? (batch ? 10000 : Math.max(5, s.next - clock())) : 15000
   const until = Math.min(
     game.calendar.next,
@@ -156,6 +148,10 @@ async function loadProgress(msg, now) {
   }
   next.playing = game.playing
   next.hidden = game.hidden
+  if (hasAccess() && !restored.owned[supporterId]) {
+    const { awardDiscordTitle } = await import('./operator-lab.js')
+    awardDiscordTitle(next, supporter)
+  }
   next.note('Save restored. Auto Roll is paused.')
   incoming.keepSeasoned()
   await incoming.flush()
@@ -249,26 +245,17 @@ async function step(msg) {
       msg.type = 'invalid'
     }
   } else if (type === 'operator') {
-    if (!operator) {
-      const { OperatorSession } = await import('./operator-lab.js')
-      operator = new OperatorSession()
-    }
+    const { OperatorSession, awardDiscordTitle } = await import('./operator-lab.js')
+    operator ??= new OperatorSession()
     const { command, session } = msg.value
+    if (command === 'logout' || command === 'account') supporterUntil = 0
     try {
       const account = command === 'logout' ? null : await verifiedDiscord(session)
       if (command === 'account') {
-        if (account.owner) {
-          const { awardCreator } = await import('./operator-lab.js')
-          const t = awardCreator(game)
-          if (t && game.s.settings.cinema && !game.hidden) {
-            game.results.push({ id: t.id, first: true, roll: game.s.rolls })
-            game.sceneLocked = true
-          }
-        }
-
-        if (account.qbear) {
-          const { awardQbear } = await import('./operator-lab.js')
-          const t = awardQbear(game)
+        if (account.supporter && account.expiresIn > 0) supporterUntil = Date.now() + account.expiresIn
+        for (const group of [account.owner && creator, hasAccess() && supporter]) {
+          if (!group) continue
+          const t = awardDiscordTitle(game, group)
           if (t && game.s.settings.cinema && !game.hidden) {
             game.results.push({ id: t.id, first: true, roll: game.s.rolls })
             game.sceneLocked = true
@@ -280,7 +267,8 @@ async function step(msg) {
     } catch (error) {
       reply = { error: true, text: error.message }
     }
-  } else if (type === 'craft') await craft(msg.id)
+  } else if (msg.id === supporterId && !hasAccess()) game.note('Sign in with a supporter account.')
+  else if (type === 'craft') await craft(msg.id)
   else if (['copyEquip', 'copyLock', 'copyDiscard'].includes(type)) await alterCopy(msg)
   else if (!['equip', 'remove'].includes(type)) drop = game.action(msg)
 
@@ -297,14 +285,14 @@ async function step(msg) {
     await commit({ backup: type === 'backup' })
   if (type === 'backup') game.note('Backup saved on this device')
   if (type === 'export') postMessage({ file: await store.export() })
-  if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value), query: msg.id })
+  if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value, hasAccess()), query: msg.id })
   if (s.completions > completed && !game.hidden && s.settings.cinema && type !== 'import' && type !== 'restore') {
     game.results.push({ id: passId, first: true, roll: s.rolls })
     game.sceneLocked = true
   }
   if (important || (game.playing && type !== 'stockQuery'))
     postMessage({
-      state: s,
+      state: playerState(s),
       drop,
       adminLuck: game.adminLuck,
       reply,

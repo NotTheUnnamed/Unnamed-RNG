@@ -19,7 +19,7 @@ const byTheme = [
   ['arcane', /ancient|veil|deity|divine|myst|creator|king|queen|crown|keeper|sage|pass|seasoned|arcane|relic|vestige|legend|knight|dragon/i],
 ]
 const featured = {
-  creator: 'Cinzel Decorative', seasoned: 'Marcellus SC', geezerBgGif: 'Jolly Lodger',
+  creator: 'Cinzel Decorative', supporter: 'Outfit', seasoned: 'Marcellus SC', geezerBgGif: 'Jolly Lodger',
   aboBgImg: 'Rubik Dirt', msfuBgImg: 'Metal Mania', tidalwaveBgImg: 'Yellowtail',
   wildfireBgImg: 'IM Fell English SC',
 }

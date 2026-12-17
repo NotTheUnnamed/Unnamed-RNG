@@ -14,7 +14,10 @@ const assets = [
   ...runtime.filter((file) => file !== 'game/asset-manifest.js' && !file.endsWith('LICENSE.txt')).sort(),
 ]
 const entries = assets.map((file) => {
-  const data = fs.readFileSync(file)
+  // Hash the LF bytes deployed by Pages even on a Windows checkout.
+  const data = /\.(js|css|html|svg)$/.test(file)
+    ? Buffer.from(fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n'))
+    : fs.readFileSync(file)
   crypto.update(file).update(data)
   return [file, data.byteLength]
 })

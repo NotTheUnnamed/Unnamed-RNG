@@ -30,7 +30,7 @@
           <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell">
             <img src="art/emblem.webp" alt="" /> <span>Unnamed’s RNG</span>
           </button>
-          <div class="player-card" role="group" aria-label="Player profile">
+          <button type="button" class="player-card" data-do="discord" aria-label="Guest · Sign in with Discord" title="Sign in with Discord">
             <span class="player-avatar" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
                 <circle cx="12" cy="8" r="3" />
@@ -39,7 +39,8 @@
               <img id="playerAvatar" alt="" width="64" height="64" referrerpolicy="no-referrer" hidden />
             </span>
             <bdi id="playerName">Guest</bdi>
-          </div>
+            <i class="fa-brands fa-discord" aria-hidden="true"></i>
+          </button>
         </div>
         <nav id="nav" aria-label="Game sections" hidden></nav>
         <div class="tools">
@@ -58,7 +59,7 @@
       <main>
         <section id="loading" class="center" aria-label="Starting Unnamed’s RNG">
           <div class="boot-glow" aria-hidden="true"></div>
-          <div id="warning" class="warning">
+          <div id="warning" class="warning" hidden>
             <img src="art/emblem.webp" alt="" />
             <h1>Photosensitivity notice</h1>
             <p>
@@ -222,7 +223,7 @@
       async function start() {
         const workers = navigator.serviceWorker
         // Older cached scripts expect intro buttons that are no longer present.
-        const workerURL = new URL('sw.js?boot=6', document.baseURI)
+        const workerURL = new URL('sw.js?boot=7', document.baseURI)
         if (workers?.controller && workers.controller.scriptURL !== workerURL.href) {
           const changed = new Promise((resolve) =>
             workers.addEventListener('controllerchange', resolve, { once: true }),

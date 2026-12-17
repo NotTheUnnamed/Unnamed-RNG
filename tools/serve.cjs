@@ -51,6 +51,21 @@ function server() {
       return res.writeHead(404).end()
     try {
       const data = fs.readFileSync(name)
+      // Match the service worker's seekable audio when testing without the cache.
+      const range = ext === '.mp3' && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
+      if (range) {
+        const start = Number(range[1])
+        const end = range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1
+        if (start > end)
+          return res.writeHead(416, { 'Content-Range': 'bytes */' + data.length }).end()
+        res.writeHead(206, {
+          'Content-Type': types[ext],
+          'Accept-Ranges': 'bytes',
+          'Content-Length': end - start + 1,
+          'Content-Range': 'bytes ' + start + '-' + end + '/' + data.length,
+        })
+        return res.end(data.subarray(start, end + 1))
+      }
       res.writeHead(200, { 'Content-Type': types[ext], 'Content-Length': data.length })
       res.end(data)
     } catch {

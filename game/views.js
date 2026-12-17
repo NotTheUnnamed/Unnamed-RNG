@@ -8,6 +8,7 @@ import {
   brews,
   packs,
   classification,
+  playable,
   buckets,
 } from './catalog.js'
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
@@ -108,7 +109,7 @@ export const listBox =
   '<div class="scroll" tabindex="0" aria-label="Scrollable collection"><div class="spacer"></div></div>'
 export function available(t, cal) {
   const r = t.r
-  if (r.creator) return 'Creator exclusive'
+  if (r.discord) return r.label
   if (r.pass) return classification
   if (r.legacy) return 'Permanently retired'
   if (r.descended) return 'Descendent Potion only'
@@ -173,9 +174,7 @@ export function filtered(s, cal) {
       case 'Pass':
         return r.pass
       case 'Available':
-        return (
-          !r.pass && !r.creator && !r.legacy && !r.descended && (!r.event || cal.active.some((e) => e.id === r.event))
-        )
+        return playable(r, cal.active.map((e) => e.id))
       default:
         return true
     }
@@ -216,7 +215,7 @@ export function titleCard(t, s, cal) {
       (r.pass ? 'Level 200' : r.event || r.legacy || r.descended || r.gate ? available(t, cal) : '') +
       '</small>',
     id,
-    'tile title-tile ' + (n ? 'owned ' : '') + (r.pass ? 'exclusive' : ''),
+    'tile title-tile ' + (n ? 'owned ' : '') + (r.pass || r.discord ? 'exclusive' : ''),
   )
 }
 export function titleDetails(t, s, cal) {
@@ -224,8 +223,8 @@ export function titleDetails(t, s, cal) {
     d = s.discoveries[id],
     n = s.owned[id] || 0,
     f = s.favorites.includes(id)
-  const note = r.creator
-    ? 'Awarded when the creator signs in with Discord.'
+  const note = r.discord
+    ? r.creator ? 'Awarded when the creator signs in with Discord.' : 'Sign in with a supporter Discord account to unlock this title and its theme, Petrichor.'
     : r.pass
     ? 'Claim level 200 in any season.'
     : r.descended
@@ -250,7 +249,7 @@ export function titleDetails(t, s, cal) {
     '<p>' +
     num(n) +
     ' owned' +
-    (d ? ' · First found on roll ' + num(d.roll) + ' at ' + d.luck.toFixed(2) + '× luck' : '') +
+    (d && !r.discord ? ' · First found on roll ' + num(d.roll) + ' at ' + d.luck.toFixed(2) + '× luck' : '') +
     '</p>' +
     '<div class="actions">' +
     (n
@@ -676,8 +675,11 @@ export function settingsView(s) {
     Object.entries(settings[cat])
       .map(([k, cfg]) => field(k, cfg, s.settings[k]))
       .join('') +
+    (cat === 'Graphics'
+      ? '<p class="muted">Keep the game updated while you switch tabs. Turn this off to reduce background activity. Background Auto Roll is controlled in Gameplay. Your browser can still suspend tabs.</p>'
+      : '') +
     (cat === 'Accessibility'
-      ? '<p class="muted">Reduced motion follows your system preference, even when switched off here. Photosensitive mode blocks light pulses, shakes and animated profile media.</p>'
+      ? '<p class="muted">Warnings include the startup notice, potion use and quest rerolls. Discarding a title or replacing save data still requires confirmation.</p><p class="muted">Reduced motion follows your system preference. Photosensitive mode blocks light pulses, shakes and animated profile media.</p>'
       : '') +
     (cat === 'General'
       ? '<div class="actions">' +

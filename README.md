@@ -12,15 +12,17 @@ Roll for titles, collect potions and work toward Seasoned. The game saves automa
 - **H** hides the roll controls. **Esc** closes a dialog, skips a reveal or returns to the previous screen. Click or tap outside a dialog to dismiss it.
 - Claim pass level 500 to choose one original bundle per season in **Potions → Legacy bundles**. Unused choices carry over. Halloween Frights is available during Halloween.
 - Select the version countdown for the live UTC calendar. Select any title for its odds, artwork and availability.
-- **Titles → Storage → Recent** shows the newest copies first, using the roll number when older saves lack an acquisition time. Lock a copy to protect it from crafting or discarding. The equipped copy is also protected.
+- **Titles → Storage → Recent** shows the newest copies first. Acquisition times use your device’s time zone, including daylight saving time on the acquisition date. Older copies without timestamps use the roll number for sorting. Lock a copy to protect it from crafting or discarding. The equipped copy is also protected.
+- Select your profile below **Unnamed’s RNG** to sign in or out of Discord. Eligible accounts unlock one **Supporter** title with the Petrichor theme. The copy is available while signed in with a supporter account.
 - **Titles → Collection** shows each known title once. Discoveries stay in the Collection after every copy has been used or discarded.
 - **Daily quests** refresh at 00:00 UTC. Complete all four to earn a Potion Crate or, during Halloween, a Halloween Crate. Halloween Crates can be opened October 20 through November 5 UTC. They can drop Bloody and Pumpkin potions and carry over if unopened.
 - **Backquote** or the terminal button opens the console. Type `help` for available commands. Admin commands such as `giveXP` and `giveItem` require a verified Discord session. `simulate 2032-04-01` opens a temporary sandbox for admins.
-- **Stats → Achievements** shows progress and rewards. Select an achievement and claim its potions once. Your highest collector tier applies automatically.
+- **Stats → Achievements** shows progress and rewards. Select an achievement and claim its potions once. Your highest collector tier applies automatically. The trophy in the buff bar shows its luck and speed bonuses and opens the matching achievement.
 - Each roll equips its new copy. Titles with odds of 1 in 100 or rarer play music. On April 1 UTC, every title has music. Set an odds threshold or skip tiers in **Settings → Gameplay** to keep your current title and music on matching rolls. First discoveries and favorites still go into storage. You can also equip a copy in **Titles → Storage** or use **Replay** to see its reveal.
 - Hover or focus a buff next to the console for its effect and remaining duration. Select **+** to expand more than five effects.
 - **Unnamed’s Pass** increases potion and spoid stacks as the XP cost rises. Every player sees the same rewards for a given season. At 400 ms per roll, level 200 takes about 24½ days of continuous play.
-- Background rolling applies while the session stays open. Closing the game ends the session. Only one tab can write to the same save at once.
+- **Graphics → Keep the game loaded in the background** is on by default. Turn it off to batch background updates. **Gameplay** controls whether Auto Roll runs in the background. A suspended browser tab catches up on scheduled rolls when it resumes. Closing the game ends the session. Only one tab can write to the same save at once.
+- **Accessibility → Show startup and gameplay warnings** controls the photosensitivity notice and prompts for potion use and quest rerolls. Discard and save confirmations stay enabled.
 
 ## Run locally
 
