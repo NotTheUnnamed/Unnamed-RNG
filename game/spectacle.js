@@ -1,0 +1,313 @@
+// All geometry here is in units of the short screen edge, centered on the stage.
+const tau = Math.PI * 2
+const special = {
+  unknownBgImg: 'singularity',
+  destitBgImg: 'descent',
+  orbBgImg: 'plasma',
+  expBgImg: 'scanner',
+  blindBgImg: 'gaze',
+  glitchedBgImg: 'signal',
+  msfuBgImg: 'seal',
+  crazeBgImg: 'flame',
+  iriBgImg: 'iris',
+  aboBgImg: 'fracture',
+  shenviiBgImg: 'infinity',
+  veilBgImg: 'gate',
+}
+export const specialScene = (id) => special[id]
+function ring(g, radius, start = 0, arc = tau, height = radius) {
+  g.beginPath()
+  g.ellipse(0, 0, radius, height, 0, start, start + arc)
+  g.stroke()
+}
+function path(g, points, fill = false) {
+  g.beginPath()
+  for (const [x, y] of points) g.lineTo(x, y)
+  if (fill) g.fill()
+  else g.stroke()
+}
+function core(g, radius, colors) {
+  const glow = g.createRadialGradient(0, 0, 0, 0, 0, radius)
+  colors.forEach((color, i) => glow.addColorStop(i / (colors.length - 1), color))
+  g.fillStyle = glow
+  g.fillRect(-radius, -radius, 2 * radius, 2 * radius)
+}
+
+function specialArt(g, mode, name, p, open, phase, w, h) {
+  g.lineWidth = 0.0025
+  switch (mode) {
+    case 'singularity':
+    case 'descent': {
+      const abyss = mode === 'singularity'
+      g.rotate(abyss ? -0.24 : 0.38)
+      const r = 0.08 + 0.14 * p + 0.22 * open
+      const light = abyss ? '#9ac5ff' : '#ff3b22'
+      core(g, r * 1.85, ['#000', '#000', light, 'transparent'])
+      g.strokeStyle = light
+      g.fillStyle = light
+      for (let i = 0; i < 17; i++) {
+        const a = 4 * phase + i * 2.4
+        ring(g, r * (1.1 + i / 11), a, 1 + i * 0.12, r * (0.18 + i * 0.022))
+        if (!abyss) {
+          const x = (Math.sin(i * 7) * w) / 2
+          const y = (((phase / 3 + i / 17) % 1) - 0.5) * h
+          path(
+            g,
+            [
+              [x, y],
+              [x + 0.008, y + 0.08],
+              [x - 0.008, y + 0.2],
+            ],
+            true,
+          )
+        }
+      }
+      g.fillStyle = '#010208'
+      g.beginPath()
+      g.arc(0, 0, r, 0, tau)
+      g.fill()
+      ring(g, r, phase, tau * 0.94)
+      if (abyss) {
+        g.fillStyle = '#d5daff'
+        g.font = 'bold 0.04px monospace'
+        if (open < 0.1) g.fillText('ᔦ ᔦ ᔦ', 0, 0.015)
+      }
+      break
+    }
+    case 'plasma':
+      core(g, 0.26 + 0.22 * open, ['white', '#ffbd35', '#e96719', '#1365bc', '#8fe9ff', 'transparent'])
+      g.strokeStyle = '#cffaff'
+      for (let j = 0; j < 6; j++) {
+        const pts = []
+        for (let i = -64; i <= 64; i++) {
+          const x = (i * w) / 100
+          const a = Math.sin(i * 7 + j * 3 + phase * 5) * Math.cos(i * 3 - phase)
+          pts.push([x, (0.035 * a + 0.062 * Math.sin(x * 7 + phase + j)) * Math.min(1, Math.abs(x * 4))])
+        }
+        path(g, pts)
+        ring(g, 0.16 + j * 0.009 + 0.22 * open, j + phase * 3, 3.4)
+      }
+      break
+    case 'scanner': {
+      const scan = 0.26 * Math.sin(phase * 3)
+      g.strokeStyle = '#78cafa'
+      for (let i = -9; i <= 9; i++) {
+        const x = i * 0.08
+        path(g, [
+          [x, -0.32],
+          [x, 0.32],
+        ])
+        path(g, [
+          [-0.72, x / 2],
+          [0.72, x / 2],
+        ])
+      }
+      g.fillStyle = '#ff679b'
+      g.fillRect(-0.72, scan, 1.44, 0.006)
+      g.fillStyle = '#f4fdff'
+      g.font = 'bold 0.084px monospace'
+      if (open < 0.1) g.fillText('[' + (p > 0.85 ? name : Math.floor(1200 + p * 708)) + ']', 0, 0.025)
+      for (let i = 0; i < 4; i++) {
+        g.rotate(Math.PI / 2)
+        const d = 0.34 - 0.16 * p + 0.3 * open
+        path(g, [
+          [d, d - 0.06],
+          [d, d],
+          [d - 0.06, d],
+        ])
+      }
+      break
+    }
+    case 'gaze':
+      for (const side of [-1, 1]) {
+        g.save()
+        g.scale(side, 1)
+        g.translate(0.16 + 0.24 * open, 0)
+        g.rotate(-0.3)
+        g.scale(1, 0.1 + 0.6 * p)
+        core(g, 0.2, ['#fff', '#10ffb8', 'transparent'])
+        g.fillStyle = '#ebfff6'
+        path(
+          g,
+          [
+            [-0.12, 0],
+            [0.12, -0.045],
+            [0.058, 0.056],
+            [-0.04, 0.035],
+          ],
+          true,
+        )
+        g.restore()
+      }
+      break
+    case 'flame':
+      g.fillStyle = '#ffa32b'
+      for (let i = 0; i < 34; i++) {
+        const x = Math.sin(53 * i) * w * 0.45,
+          y = 0.65 - ((i / 34 + phase * 0.3) % 1) * 1.3
+        path(
+          g,
+          [
+            [x, y],
+            [x + 0.02, y - 0.14],
+            [x + 0.025, y - 0.026],
+          ],
+          true,
+        )
+      }
+      g.strokeStyle = '#ff9724'
+      g.lineWidth = 0.018
+      ring(g, 0.135, 0.34, Math.PI - 0.68)
+      for (const x of [-0.067, 0.067]) g.fillRect(x - 0.014, -0.06, 0.028, 0.034)
+      break
+    case 'infinity':
+      for (let j = 0; j < 9; j++) {
+        const pts = []
+        for (let i = 0; i < 100; i++) {
+          const a = i * 0.053 + phase * 2 - j * 0.18
+          pts.push([Math.sin(a) * (0.32 + 0.24 * open), Math.sin(a * 2) * (0.13 + 0.005 * j)])
+        }
+        g.strokeStyle = j % 2 ? '#eed3ff' : '#ff89cc'
+        path(g, pts)
+      }
+      break
+    case 'gate':
+      for (let j = 0; j < 10; j++) {
+        const depth = (j / 10 + phase * 0.21) % 1
+        const r = 0.05 + depth ** 2 * 0.72
+        g.strokeStyle = j % 2 ? '#a382f8' : '#ffca73'
+        path(g, [
+          [-r, 0.5],
+          [-r, -r * 0.6],
+          [0, -r * 1.4],
+          [r, -r * 0.6],
+          [r, 0.5],
+        ])
+      }
+      core(g, 0.22, ['#fff', '#ffc476', 'transparent'])
+      break
+    case 'signal':
+      g.font = 'bold 0.05px monospace'
+      for (let i = 0; i < 54; i++) {
+        const x = Math.sin(i * 9 + phase) * w * 0.48,
+          y = (i / 54 - 0.5) * h
+        g.fillStyle = i % 2 ? '#43ffee' : '#f34c99'
+        g.fillRect(x, y, 0.05 + (i % 7) * 0.033, 0.002 + (i % 3) * 0.002)
+        if (i % 8 === 0) g.fillText('404', x, y)
+      }
+      break
+    case 'iris':
+    case 'seal':
+    case 'fracture': {
+      const iris = mode === 'iris',
+        seal = mode === 'seal'
+      const n = iris ? 48 : seal ? 8 : 17
+      g.rotate(phase * (seal ? -0.6 : 0.45))
+      g.strokeStyle = iris ? '#c999ff' : seal ? '#ff1a3a' : '#ff71ca'
+      for (let i = 0; i < n; i++) {
+        g.rotate(tau / n)
+        const d = 0.04 + 0.08 * (1 - p) + 0.38 * open
+        const end = iris ? 0.22 : seal ? 0.36 : 0.31 + 0.14 * Math.sin(i * 5 + phase)
+        path(g, [
+          [0, d],
+          [seal ? 0.082 : 0.024, end * 0.76],
+          [0, end],
+          [-0.026, d + 0.03],
+          [0, d],
+        ])
+        if (seal) g.strokeRect(-0.1, -0.1, 0.2, 0.2)
+      }
+      if (iris) ring(g, 0.23)
+      break
+    }
+  }
+}
+
+export function spectacle(g, t, s, q, reveal, unit, width, height, fade, calm) {
+  g.save()
+  g.scale(unit, unit)
+  const p = Math.min(q / s.reveal, 1),
+    phase = q * tau
+  g.globalAlpha = fade * (1 - 0.76 * reveal)
+  g.strokeStyle = s.b
+  g.fillStyle = s.a
+  g.textAlign = 'center'
+  g.lineWidth = 0.0016
+  if (s.special) specialArt(g, s.special, t.name, p, reveal, phase, width / unit, height / unit)
+  else {
+    // A rotating compass, then a receding tunnel and a second bank of
+    // counter-rotating apertures for the billion classes.
+    const rings = s.tier >= 8 ? 3 : s.tier >= 6 ? 2 : 1
+    for (let band = 0; band < rings; band++) {
+      g.save()
+      g.rotate(phase * (band % 2 ? -1 : 1) * (0.27 + band * 0.2))
+      const count = 8 + s.tier * 3
+      for (let i = 0; i < count; i++) {
+        g.rotate(tau / count)
+        g.strokeStyle = [s.a, s.b, s.c][(band + i) % 3]
+        const d = 0.16 + band * 0.085 + 0.16 * (1 - p) + 0.3 * reveal
+        const tip = d + (i % 4 === 0 ? 0.13 : 0.03)
+        path(g, [
+          [-0.008, d],
+          [0, tip],
+          [0.008, d],
+        ])
+        if (s.tier >= 5) ring(g, d - 0.012, 0, (tau / count) * 0.6)
+        if (s.tier >= 8)
+          path(g, [
+            [-0.07, tip],
+            [0.04, tip + 0.25],
+            [0.07, tip + 0.01],
+          ])
+      }
+      g.restore()
+    }
+  }
+  if (s.tier >= 6 && !calm) {
+    g.globalCompositeOperation = 'lighter'
+    // Pull stacked concentric arcs through the camera as the core opens.
+    // The vanishing point drifts off-axis only for the two highest tiers.
+    if (s.tier >= 7) {
+      g.save()
+      for (let i = 0; i < 12; i++) {
+        const z = (i / 12 + q * 0.9 + p ** 4 + reveal * 0.4) % 1
+        const radius = 0.07 / (1.07 - z)
+        g.save()
+        g.translate(
+          Math.sin(phase * 2 + z * 3) * 0.09 * (1 - p),
+          Math.cos(phase + z * 3) * 0.06 * (1 - p),
+        )
+        g.rotate(i * 0.6 + phase)
+        g.lineWidth = 0.009 * z ** 2
+        g.globalAlpha = fade * Math.sin(Math.PI * z) * (0.62 - 0.46 * reveal)
+        g.strokeStyle = i % 2 ? s.a : s.c
+        const segments = s.tier === 8 ? 6 : 3
+        for (let j = 0; j < segments; j++) ring(g, radius, (j * tau) / segments, (tau * 0.68) / segments)
+        g.restore()
+      }
+      g.restore()
+    }
+    for (let i = 0; i < 64; i++) {
+      const a = i * 2.4,
+        z = (i * 0.371 + q * 2) % 1
+      const far = 0.2 + z * z * 1.1,
+        near = far - (0.01 + 0.16 * z * z) * (0.5 + p)
+      const x = Math.cos(a),
+        y = Math.sin(a)
+      g.strokeStyle = i % 2 ? s.a : s.c
+      g.globalAlpha = fade * z * (1 - z) * 2.1
+      path(g, [
+        [near * x, near * y],
+        [far * x, far * y],
+      ])
+    }
+    for (let j = 0; j < (s.tier >= 8 ? 5 : 2); j++) {
+      const burst = Math.min(1, Math.max(0, (q - s.reveal - j * 0.034) * 4))
+      g.globalAlpha = fade * 0.62 * (1 - burst)
+      g.lineWidth = 0.002 + 0.016 * burst
+      g.strokeStyle = j % 2 ? s.a : s.c
+      ring(g, burst * 1.1)
+    }
+  }
+  g.restore()
+}

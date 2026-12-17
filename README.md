@@ -14,8 +14,12 @@ Roll for titles, collect potions and work toward Seasoned. The game saves automa
 - Select the version countdown for the live UTC calendar. Select any title for its odds, artwork and availability.
 - **Titles → Storage** lists each copy with its roll number, luck and acquisition time when available. Lock a copy to protect it from crafting or discarding. The equipped copy is also protected.
 - **Titles → Collection** shows each known title once. Discoveries stay in the Collection after every copy has been used or discarded.
-- **Daily quests** refresh at 00:00 UTC. Complete all four to advance the streak. Each seven-day milestone multiplies rewards by 1.10. Two unfinished quests can be rerolled per day.
-- Open the command prompt with **Backquote** or the terminal button. Type `console` to expand it, `help` for the command reference, `min` to minimize and `exit` to close. The archive is available to guests. The legacy code and password open a separate admin lab.
+- **Daily quests** refresh at 00:00 UTC. Complete all four to advance the streak and earn one Potion Crate. Open it in **Quests** or **Potions → Crates** to see the odds and draw a stack of potions. Each seven-day milestone multiplies rewards by 1.10. Two unfinished quests can be rerolled per day.
+- Open the command prompt with **Backquote** or the terminal button. Type `console` to expand it, `help` for the command reference, `min` to minimize and `exit` to close. The archive is available to guests. After the legacy two-step login, commands affect the active local save. Use `simulate 2032-04-01` for a temporary sandbox, `reset` to return to live play and `logout` to end admin mode. Luck overrides and pending forced rolls are temporary.
+- **Stats → Achievements** shows progress and rewards. Select an achievement and claim its potions once. Your highest collector tier applies automatically.
+- **Titles → Storage** and **Collection** both offer Class sorting. Equip a stored copy to play its theme. Use **Replay** to see the reveal.
+- Hover or focus a buff next to the console for its effect and remaining duration. Select **+** to expand more than five effects.
+- **Unnamed’s Pass** supports vertical mouse wheels, horizontal scrolling and arrow keys. Every player sees the same rewards for a given season. At 400 ms per roll, level 200 takes about 24½ days of continuous play.
 - Background rolling applies while the session stays open. Closing the game ends the session. Only one tab can write to the same save at once.
 
 ## Run locally
@@ -26,37 +30,33 @@ The first startup caches about 439 MB of local game assets. **Skip intro** skips
 
 [The local preview studio](http://127.0.0.1:4173/tools/preview.html) accepts UTC dates and any title. It imports the renderer and calendar without opening the game database, creating a gameplay worker or granting rewards. It only runs on loopback hosts.
 
-For tests use a full Git clone, including the original release history. Install development tools with `npm install` and `npx playwright install chromium firefox webkit`.
+For the browser and scene tests, install development tools with `npm install` and `npx playwright install chromium`.
 
 ```sh
 node --test tests/core.test.js
 node tests/browser.cjs
-node tests/events.cjs
-node tests/revision.cjs
-node tests/startup.cjs
 node tests/scenes.cjs
-node tests/benchmark.cjs
 ```
 
-Set the environment variable `FULL_ASSETS=1` to exercise the complete preload in the startup test or benchmark. The short startup test uses an asset subset. The benchmark serves v1.5 from commit `0388a53`. Results and diagnostic screenshots are written to the ignored `.audit/` directory.
+The browser test uses an isolated profile and synthetic login. Set `FULL_ASSETS=1` for the full cache, offline reload and audio checks. That mode uses the shipping authentication module and skips the synthetic login. Screenshots go to the ignored `.audit/` directory.
 
-## Hosting and optional creator profile
+## Hosting and creator profile
 
 The game runs from a static subdirectory. Publish `index.html`, `sw.js`, `game/` and `art/` together on an HTTPS origin. The repository’s public address is [GitHub Pages](https://nottheunnamed.github.io/Unnamed-RNG/). The versioned Font Awesome link has a bundled fallback. Font licenses ship with the fonts.
 
-GitHub Pages uses the included creator portrait and decoration. For live data, deploy `api/creator.js` as a Vercel Node function with the server-only environment variable `DISCORD_BOT_TOKEN`. On a Vercel preview domain the game detects the same-origin route. For another host, put a meta element with name `creator-endpoint` and content equal to the HTTPS URL of the deployed endpoint in the page head. Keep the token out of HTML, client config, commits and logs.
+The local server and function hosts use `/api/creator` with a server-only `DISCORD_BOT_TOKEN`. To configure a separate function host, set the `creator-endpoint` meta tag to its HTTPS URL. Never place the bot token in browser code. On GitHub Pages, or when the endpoint is unavailable, the browser looks up the creator’s public Discord ID through [JAPI](https://japi.rest/discord/v1/user/611204110955446301). If both lookups fail, a local portrait remains available.
 
 The endpoint only queries user `611204110955446301`, returns a restricted set of profile fields, caches responses and honors retry delays. The client uses the [Discord user resource](https://docs.discord.com/developers/resources/user), [CDN conventions](https://docs.discord.com/developers/reference) and [rate limit guidance](https://docs.discord.com/developers/topics/rate-limits). Network and authentication failures leave the game playable. Animated profile media require both motion and photosensitivity settings to permit it.
 
 ## Project map
 
 - `game/definitions.js`, `content.js` and `catalog.js` hold the data tables, stable identifiers and lookup maps.
-- `game/calendar.js`, `pass.js` and `quests.js` calculate the event calendar, season rewards and the daily board.
+- `game/calendar.js`, `pass.js`, `rewards.js` and `quests.js` calculate the event calendar, season rewards and the daily board.
 - `game/rng.js`, `engine.js` and `worker.js` own probability, time and gameplay.
 - `game/save.js`, `legacy.js`, `stock.js` and `storage.js` handle migration, individual title records and atomic writes.
-- `game/app.js`, `views.js`, `workspaces.js`, `virtual.js` and `preferences.js` run the interface.
-- `game/terminal.js`, `archive.js` and `operator-lab.js` run the console, ARG and isolated admin session.
+- `game/app.js`, `views.js`, `workspaces.js`, `virtual.js`, `controls.js`, `buffs.js`, `crates.js` and `preferences.js` run the interface.
+- `game/terminal.js`, `archive.js` and `operator-lab.js` run the console, ARG, live admin commands and isolated simulation.
 - `game/preload.js`, `game/asset-manifest.js` and `sw.js` cache the game before the menu opens.
-- `game/cinema.js`, `motifs.js` and `palettes.js` present discoveries independently of the worker.
+- `game/cinema.js`, `music.js`, `spectacle.js`, `motifs.js` and `palettes.js` present discoveries independently of the worker.
 
 Created by **The Unnamed**.

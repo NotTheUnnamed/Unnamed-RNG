@@ -2,7 +2,8 @@ import { defaults, validSetting, presets } from './preferences.js'
 import { aliases } from './content.js'
 import { groups, titles, collection, brews, packs } from './catalog.js'
 import { seasonAt } from './calendar.js'
-import { passId, levelOf } from './pass.js'
+import { prizes } from './rewards.js'
+import { passId, levelOf, legacyLevel, upgradePass, newPass } from './pass.js'
 import { startDay, utcDay, validDaily } from './quests.js'
 import { validateStockMeta } from './stock.js'
 
@@ -52,13 +53,15 @@ export function blank(now) {
     unlocked: false,
     goodbye: false,
     achievements: [],
+    claimedBadges: [],
+    crates: 0,
     buckets: [],
     discard: [],
     history: [],
     daily: startDay(utcDay(now)),
     best: null,
     completions: 0,
-    pass: { number: seasonAt(now).number, xp: 0, claimed: 0 },
+    pass: newPass(seasonAt(now).number),
     archive: [],
     announcement: '',
     settings: { ...defaults },
@@ -213,7 +216,18 @@ export function validate(s) {
     )
   s.daily ??= startDay(utcDay(s.clock))
   requireValid(validDaily(s.daily, s.clock))
+  s.crates ??= Number(s.daily.complete)
+  s.claimedBadges ??= []
+  requireValid(
+    nat(s.crates) &&
+      Array.isArray(s.claimedBadges) &&
+      new Set(s.claimedBadges).size === s.claimedBadges.length &&
+      s.claimedBadges.every((name) => prizes.has(name)),
+  )
   const p = s.pass
+  requireValid(nat(p.xp))
+  upgradePass(p)
+  requireValid(p.curve === 2)
   requireValid(
     nat(p.number) &&
       p.number === seasonAt(s.clock).number &&
@@ -234,7 +248,11 @@ export function validate(s) {
       s.archive.length <= 60 &&
       s.archive.every(
         (a) =>
-          nat(a?.number) && a.number < p.number && nat(a.xp) && levelOf(a.xp) === a.level && nat(a.auto),
+          nat(a?.number) &&
+          a.number < p.number &&
+          nat(a.xp) &&
+          (a.curve === 2 ? levelOf(a.xp) : legacyLevel(a.xp)) === a.level &&
+          nat(a.auto),
       ),
   )
   requireValid(

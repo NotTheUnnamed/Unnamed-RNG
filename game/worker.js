@@ -7,6 +7,7 @@ import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
 
 const store = new Store()
+let operator
 let game,
   stock,
   timer,
@@ -29,7 +30,9 @@ const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0))
 function stop(error) {
   stopped = true
   clearTimeout(timer)
-  postMessage({ error: error.message || 'Unable to save progress. Check available browser storage.' })
+  postMessage({
+    error: error.message || 'Unable to save progress. Check available browser storage.',
+  })
 }
 function enqueue(msg) {
   clearTimeout(timer)
@@ -85,6 +88,7 @@ async function loadProgress(msg, now) {
   const current = game.s
   restored.bundles = [...new Set([...restored.bundles, ...current.bundles])]
   restored.goodbye ||= current.goodbye
+  restored.claimedBadges = [...new Set([...restored.claimedBadges, ...current.claimedBadges])]
   restored.auto = false
   const source = type === 'restore' && restored.stock ? store.slots.backup : 'empty'
   const [next, incoming] = create(restored, source)
@@ -169,7 +173,9 @@ async function step(msg) {
     await commit()
     await yieldTask()
   }
-  let wrote = false
+  let wrote = false,
+    drop,
+    reply
   if (type === 'import' || type === 'restore') {
     try {
       if (stock.pending.size) await commit()
@@ -179,9 +185,15 @@ async function step(msg) {
       game.note('Import failed · ' + e.message)
       msg.type = 'invalid'
     }
+  } else if (type === 'operator') {
+    if (!operator) {
+      const { OperatorSession } = await import('./operator-lab.js')
+      operator = new OperatorSession()
+    }
+    reply = await operator.handle(game, msg.value)
   } else if (type === 'craft') await craft(msg.id)
   else if (['copyEquip', 'copyLock', 'copyDiscard'].includes(type)) await alterCopy(msg)
-  else if (!['equip', 'remove'].includes(type)) game.action(msg)
+  else if (!['equip', 'remove'].includes(type)) drop = game.action(msg)
 
   const s = game.s
   const changed = previous !== s.rolls
@@ -202,6 +214,9 @@ async function step(msg) {
   if (important || (game.playing && type !== 'stockQuery'))
     postMessage({
       state: s,
+      drop,
+      adminLuck: game.adminLuck,
+      reply,
       kind: msg.type,
       offset,
       drops: game.drops,

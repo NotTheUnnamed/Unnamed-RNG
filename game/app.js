@@ -8,8 +8,12 @@ import { xpFor, levelOf, passId } from './pass.js'
 import { WindowList, RewardRail } from './virtual.js'
 import * as boards from './workspaces.js'
 import { Sky, Cinema, Mixer } from './cinema.js'
-import { profile, updateCreator } from './profile.js'
+import { profile, updateCreator, portrait, freezeDecoration } from './profile.js'
+import { song } from './music.js'
 import { defaults } from './preferences.js'
+import { syncControl, setupControls } from './controls.js'
+import { showBuffs } from './buffs.js'
+import { crateInfo, spinCrate } from './crates.js'
 import { preload } from './preload.js'
 
 const sky = new Sky($('#dust')),
@@ -98,6 +102,16 @@ function confirmAction(title, body, callback) {
     callback()
   }
 }
+dialog.addEventListener(
+  'load',
+  (e) => {
+    if (e.target.matches('img[data-freeze]')) freezeDecoration(e.target)
+  },
+  true,
+)
+$('#by img').onerror = (e) => {
+  if (e.target.src.startsWith('https://')) e.target.src = item('unnamed_pfp')
+}
 dialog.onclose = () => {
   dialogKey = ''
   cinema.blocked = tab !== 'roll'
@@ -171,7 +185,9 @@ function sync() {
   if (performance.now() > nextSync) {
     nextSync = performance.now() + 900000
     serverTime()
-    updateCreator()
+    updateCreator().then(() => {
+      if ($('#by img').getAttribute('src') !== portrait()) $('#by img').src = portrait()
+    })
   }
 }
 // A fast streak keeps its backdrop. Only the two most recent textures are
@@ -249,15 +265,19 @@ function apply() {
     christmas: 'legacy-commonChristmas',
     halloween: 'mainEvent3',
   }[event?.id]
-  const music =
-    eq?.music || (eq?.id === 'commonBgImg' && cal.key.includes('fools') ? 'legacy-common' : null)
+  const music = song(eq)
+  const inMenu = !playing && (tab === 'menu' || !eq)
   if (
-    audio.inMenu !== !playing ||
+    audio.trackVolume !== o.music ||
+    audio.menuVolume !== o.menu ||
+    audio.inMenu !== inMenu ||
     audio.eventMusic !== menuMusic ||
     audio.equipped !== music ||
     audio.muted !== !o.volume
   ) {
-    audio.inMenu = !playing
+    audio.trackVolume = o.music
+    audio.menuVolume = o.menu
+    audio.inMenu = inMenu
     audio.eventMusic = menuMusic
     audio.equipped = music
     audio.muted = !o.volume
@@ -338,6 +358,11 @@ function go(next) {
       stats: v.statView,
       settings: v.settingsView,
     }[tab](s)
+    if ($('#badgeSearch'))
+      $('#badgeSearch').oninput = (e) => {
+        prefs.badgeSearch = e.target.value
+        refreshList(true)
+      }
     if ($('.spacer')) {
       view = new WindowList($('.scroll'), (i) =>
         ({
@@ -371,6 +396,7 @@ function go(next) {
           refreshList(true)
         }
   }
+  setupControls(page)
   apply()
   render()
   clocks()
@@ -386,11 +412,12 @@ function refreshList(reset = false) {
     rows = v.potionList()
     const pack = prefs.potions === 'Legacy bundles'
     w = pack ? 18 : innerWidth <= 700 ? 11 : 14
-    h = pack ? 20 : 15
+    h = pack ? 20 : 16.5
   } else if (tab === 'stats') {
     rows = v.statList(s)
-    w = prefs.stats === 'History' ? 999 : 18
-    h = 6.5
+    w = 999
+    h = prefs.stats === 'History' ? 6.5 : 5.85
+    if (prefs.stats === 'Achievements') html('#badgeDetail', v.badgeDetail(s))
   } else {
     const level = levelOf(s.pass.xp)
     view.set(Math.max(200, level + 25), reset ? Math.max(0, level - 1) : undefined)
@@ -454,26 +481,7 @@ function render() {
     cost = xpFor(level + 1) - bar
   const xp = s.pass.xp - bar,
     pct = (xp / cost) * 100
-  const buffs = Object.entries(s.effects)
-    .map(([id, b]) => {
-      const p = brews.get(id)
-      return btn(
-        'potion',
-        '<img alt="" src="' +
-          item(p.image) +
-          '"><span>' +
-          p.name +
-          ' · ' +
-          (s.paused
-            ? 'Paused'
-            : b.uses
-              ? b.uses + ' rolls'
-              : '<span data-until="' + b.end + '"></span>') +
-          '</span>',
-        id,
-      )
-    })
-    .join('')
+  showBuffs(s, tab !== 'menu')
   if (tab === 'menu') {
     set('#playLabel', s.rolls ? 'Continue' : 'Play')
     set('#seasonLabel', 'Season ' + roman(n))
@@ -509,7 +517,6 @@ function render() {
         v.progress(pct) +
         (level > s.pass.claimed ? '<small>' + num(level - s.pass.claimed) + ' to claim</small>' : ''),
     )
-    html('#effects', buffs)
     const h = s.history[0],
       t = h && titles.get(h.id)
     if (h && $('#stage').dataset.roll !== String(h.roll)) {
@@ -567,7 +574,7 @@ function render() {
   renderQuests()
   if (tab === 'potions') {
     set('.pause', s.paused ? 'Resume boosts' : 'Pause boosts')
-    html('#activeBuffs', buffs || 'No active potions')
+    set('#crateCount', 'Crates · ' + num(s.crates))
   }
   if (tab === 'pass') {
     set('#level', 'Level ' + num(level) + (level > 200 ? ' · Overflow' : ''))
@@ -607,7 +614,11 @@ function receive({ data }) {
   lastClock = s.clock
   offset = data.offset
   const seasonChanged = old && old.pass.number !== s.pass.number
-  m = modifiers(s)
+  m = modifiers(s, data.adminLuck)
+  if (data.reply) {
+    operatorReply?.(data.reply)
+    operatorReply = null
+  }
   if (now() >= cal.next) {
     cal = calendar(now())
     if (dialogKey === 'calendar') openCalendar()
@@ -621,10 +632,21 @@ function receive({ data }) {
     $('#stage').dataset.roll = ''
     go(tab)
   }
-  if (showingStock() && ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim'].includes(data.kind))
+  if (
+    showingStock() &&
+    ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind)
+  )
     requestCopies(copyCursor?.anchor, copyCursor?.back)
   if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
   if (!document.hidden) {
+    if (data.kind === 'openCrate' && dialogKey === 'crate' && dialog.open) {
+      if (data.drop) {
+        const spin = spinCrate(data.drop, s.crates)
+        open('crate', 'Potion Crate', '')
+        $('#modal > div:last-child').append(spin.reel)
+        spin.play()
+      } else open('crate', 'Potion Crates', crateInfo(s.crates))
+    }
     if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
     if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
       toast('Discovered ' + titles.get(s.history[0].id).name)
@@ -670,7 +692,7 @@ function receive({ data }) {
         const val = s.settings[input.dataset.set]
         if (input.type === 'checkbox') input.checked = val
         else input.value = val
-        if (input.nextElementSibling) input.nextElementSibling.textContent = val + '%'
+        syncControl(input)
       }
     }
     render()
@@ -808,7 +830,7 @@ document.addEventListener('click', (e) => {
     case 'creator':
       open('creator', 'The Unnamed', profile(s.settings))
       updateCreator().then(() => {
-        if (dialogKey === 'creator') open('creator', 'The Unnamed', profile(s.settings))
+        if (dialogKey === 'creator') html('#modal > div:last-child', profile(s.settings))
       })
       break
     case 'goodbye':
@@ -913,6 +935,20 @@ document.addEventListener('click', (e) => {
         )
       break
     }
+    case 'badgeSelect':
+      prefs.achievement = id
+      refreshList()
+      break
+    case 'badgeClaim':
+      send(action, id)
+      break
+    case 'crate':
+      open('crate', 'Potion Crates', crateInfo(s.crates))
+      break
+    case 'openCrate':
+      b.disabled = true
+      send('openCrate')
+      break
     case 'questSelect':
       questSelection = Number(id)
       renderQuests()
@@ -1036,7 +1072,7 @@ document.addEventListener('input', (e) => {
   const a = e.target
   if (a.dataset.tier) send('discard', a.dataset.tier)
   if (!a.dataset.set) return
-  if (a.type === 'range') a.nextElementSibling.textContent = a.value + '%'
+  if (a.type === 'range') syncControl(a)
   if (a.value !== '' && a.validity.valid)
     send('setting', a.dataset.set, a.type === 'checkbox' ? a.checked : Number(a.value))
 })
@@ -1054,7 +1090,7 @@ document.addEventListener('keydown', (e) => {
     e.metaKey
   )
     return
-  const editing = e.target.closest?.('input, textarea, select, [contenteditable]')
+  const editing = e.target.closest?.('input, textarea, select, [role=combobox], [contenteditable]')
   if ((e.code === 'Backquote' || e.key === '`') && !editing) {
     e.preventDefault()
     toggleTerminal()
@@ -1179,7 +1215,7 @@ async function loadAssets() {
   }
 }
 
-let terminal, terminalLoading
+let terminal, terminalLoading, operatorReply
 async function toggleTerminal() {
   if (terminal?.opened) {
     terminal.close()
@@ -1189,7 +1225,11 @@ async function toggleTerminal() {
     terminalLoading = import('./terminal.js')
       .then(({ Terminal }) => {
         terminal = new Terminal({
-          now,
+          operator: (command, args) =>
+            new Promise((resolve) => {
+              operatorReply = resolve
+              send('operator', null, { command, args })
+            }),
           status: () =>
             num(s.rolls) +
             ' rolls · Season ' +

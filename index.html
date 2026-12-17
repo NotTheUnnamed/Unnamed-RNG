@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="game/style.css" />
     <link rel="stylesheet" href="game/boards.css" />
     <link rel="stylesheet" href="game/boot.css" />
+    <link rel="stylesheet" href="game/interface.css" />
   </head>
   <body class="boot">
     <div class="sky" aria-hidden="true">
@@ -25,7 +26,7 @@
     <div id="shell">
       <header>
         <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell">
-          <img src="art/star.svg" alt="" /> <span>Unnamed’s RNG</span>
+          <img src="art/emblem.webp" alt="" /> <span>Unnamed’s RNG</span>
         </button>
         <nav id="nav" aria-label="Game sections" hidden></nav>
         <div class="tools">
@@ -98,7 +99,7 @@
               </button>
               <button data-do="tab" data-id="pass">
                 <i class="fa-solid fa-medal"></i
-                ><span>Unnamed Pass<small id="seasonLabel"></small></span>
+                ><span>Unnamed’s Pass<small id="seasonLabel"></small></span>
               </button>
               <button data-do="tab" data-id="settings">
                 <i class="fa-solid fa-gear"></i><span>Settings</span>
@@ -109,7 +110,6 @@
         <section id="arena" hidden>
           <aside id="recent"></aside>
           <div id="stage" class="center"></div>
-          <div id="effects"></div>
           <div id="drops"></div>
           <button
             data-do="focus"
@@ -143,6 +143,7 @@
           >
             <i class="fa-solid fa-terminal" aria-hidden="true"></i>
           </button>
+          <div id="buffDock" aria-label="Active buffs"></div>
           <button data-do="creator" id="by">
             <img src="art/items/unnamed_pfp.webp" alt="" /><span
               ><small>Created by</small>The Unnamed</span

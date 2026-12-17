@@ -30,6 +30,19 @@ function server({ fixture = false } = {}) {
       return res.writeHead(400).end()
     }
     let name = requestPath.replace(/^\/(Unnamed-RNG\/)?/, '') || 'index.html'
+    if (name === 'api/creator') {
+      res.status = (status) => {
+        res.statusCode = status
+        return res
+      }
+      res.json = (body) => {
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(body))
+      }
+      return import('../api/creator.js')
+        .then(({ default: handler }) => handler(req, res))
+        .catch(() => res.status(503).end())
+    }
     const original = name.startsWith('baseline/')
     if (original) name = name.slice(9) || 'index.html'
     const ext = path.extname(name)

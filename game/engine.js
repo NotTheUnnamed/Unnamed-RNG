@@ -14,9 +14,9 @@ import {
   reconcileDay,
 } from './quests.js'
 import { stockAbility } from './stock.js'
+import { drawCrate, prizes, inVault } from './rewards.js'
 
-const vault = new Set(['under100k', 'under1m', 'transcendent', 'special', 'theDescended', 'goodOldDays'])
-const milestone = (key) => achievements.filter((a) => a[key]).sort((a, b) => a[key] - b[key])
+const milestone = (key) => achievements.filter((a) => a[key] != null).sort((a, b) => a[key] - b[key])
 const rollGoals = milestone('count'),
   timeGoals = milestone('timeCount'),
   vaultGoals = milestone('inventoryCount')
@@ -25,10 +25,10 @@ const single = new Map(
   achievements.map((a) => [a.rarityBucket || a.requiredRarityClass || a.requiredEventBucket, a.name]),
 )
 export const tier = (s, defs) => defs.find((x) => s.achievements.includes(x.name))?.value || 0
-export function modifiers(s) {
+export function modifiers(s, adminLuck = 0) {
   const m = { luck: 0, speed: 0, potionLuck: 0, descendent: false }
   if (!s.paused) {
-    m.luck = tier(s, luckTiers)
+    m.luck = tier(s, luckTiers) + adminLuck
     m.speed = tier(s, speedTiers)
     for (const id in s.effects) {
       const p = brews.get(id)
@@ -125,7 +125,7 @@ export class Engine {
   }
   inventory(r, n) {
     this.unlock(single.get(r.id))
-    if (vault.has(r.bucket)) {
+    if (inVault(r)) {
       this.vault += n
       while (this.vault >= vaultGoals[this.vaultIndex]?.inventoryCount)
         this.unlock(vaultGoals[this.vaultIndex++].name)
@@ -143,7 +143,7 @@ export class Engine {
     }
   }
   refresh() {
-    const m = modifiers(this.s)
+    const m = modifiers(this.s, this.adminLuck)
     if (!this.table || this.m.luck !== m.luck || this.key !== this.calendar.key) {
       this.key = this.calendar.key
       this.table = compile(m.luck, this.key)
@@ -188,7 +188,11 @@ export class Engine {
     this.collect()
   }
   quest(metric, amount) {
-    if (amount && markQuest(this.s.daily, metric, amount)) this.note('Daily quests complete')
+    if (amount && markQuest(this.s.daily, metric, amount)) this.completeDay()
+  }
+  completeDay() {
+    this.s.crates = Math.min(Number.MAX_SAFE_INTEGER, this.s.crates + 1)
+    this.note('Daily quests complete · +1 Potion Crate')
   }
   expire(id) {
     delete this.s.effects[id]
@@ -198,8 +202,9 @@ export class Engine {
     const s = this.s,
       m = this.m
     const number = ++s.rolls
-    const { id, r } = forced || sample(this.table, number, m.descendent)
-    if (markQuestRoll(s.daily, r, auto, m)) this.note('Daily quests complete')
+    const { id, r } = forced || this.forced || sample(this.table, number, m.descendent)
+    this.forced = null
+    if (markQuestRoll(s.daily, r, auto, m)) this.completeDay()
     const first = !s.discoveries[id],
       luck = 1 + m.luck / 100
     const saved =
@@ -299,6 +304,20 @@ export class Engine {
         if (s.unlocked && this.playing) {
           s.auto = !s.auto
           if (s.auto) s.next = Math.max(s.next, t)
+        }
+        break
+      case 'openCrate': {
+        if (!s.crates) break
+        const drop = drawCrate()
+        s.crates--
+        grant(s, { [drop.id]: drop.quantity })
+        return drop
+      }
+      case 'badgeClaim':
+        if (this.unlocked.has(id) && prizes.has(id) && !s.claimedBadges.includes(id)) {
+          grant(s, prizes.get(id).items)
+          s.claimedBadges.push(id)
+          this.note('Reward collected · ' + id)
         }
         break
       case 'questClaim':
