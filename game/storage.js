@@ -3,6 +3,7 @@ import { exportStock } from './stock.js'
 import { removedTitle } from './catalog.js'
 
 const slots = ['stockA', 'stockB', 'stockC']
+const emptySlots = { current: 'stockA', previous: 'stockA', backup: 'stockB' }
 const locationKey = ([id, page]) => id + '\0' + page
 const read = (req) =>
   new Promise((resolve, reject) => {
@@ -39,7 +40,7 @@ export class Store {
     })
     this.db.onversionchange = () => this.db.close()
     this.revision = (await this.get('revision')) || 0
-    this.slots = (await this.get('slots')) || { current: 'stockA', previous: 'stockA', backup: 'stockB' }
+    this.slots = (await this.get('slots')) || emptySlots
     this.previousPages = new Map()
     let corrupt = false
     for (const key of ['current', 'previous', 'backup']) {
@@ -100,13 +101,16 @@ export class Store {
     }
   }
 
-  async write(s, changes = [], { backup = false, replace, imported = false, fresh = false } = {}) {
+  async write(s, changes = [], { backup = false, replace, imported = false, fresh = false, reset = false } = {}) {
     const raw = await encode(s)
     const old = this.slots
     const source = replace || (this.copyBackup ? this.from : null)
-    const target =
-      source || fresh ? slots.find((name) => name !== old.current && name !== old.backup) : this.from
-    const next = { current: target, previous: this.last ? this.from : target, backup: old.backup }
+    const target = reset
+      ? emptySlots.current
+      : source || fresh ? slots.find((name) => name !== old.current && name !== old.backup) : this.from
+    const next = reset
+      ? { ...emptySlots }
+      : { current: target, previous: this.last ? this.from : target, backup: old.backup }
     if (imported) next.backup = this.from
     else if (backup || !this.revision)
       next.backup = slots.find((name) => name !== target && name !== next.previous)
@@ -142,6 +146,16 @@ export class Store {
       readRevision.onsuccess = () => {
         if ((readRevision.result || 0) !== this.revision) {
           tx.abort()
+          return
+        }
+        if (reset) {
+          // Remove every recovery snapshot and inventory page in the same
+          // transaction that writes the new save.
+          store.clear()
+          for (const name of slots) tx.objectStore(name).clear()
+          store.put(this.revision + 1, 'revision')
+          store.put(raw, 'current')
+          store.put(next, 'slots')
           return
         }
         if (this.quarantine) {

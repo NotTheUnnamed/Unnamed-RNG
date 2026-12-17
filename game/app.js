@@ -4,6 +4,7 @@ import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCe
 import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
 import { modifiers, triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
+import { archiveProgressKey } from './archive.js'
 import { xpFor, levelOf, passId, bundleLevel, pendingChoice } from './pass.js'
 import { WindowList, RewardRail } from './virtual.js'
 import * as boards from './workspaces.js'
@@ -95,7 +96,7 @@ function open(key, title, body) {
   dialog.scrollTop = 0
   dialog.querySelector('button').focus()
 }
-function confirmAction(title, body, callback) {
+function confirmAction(title, body, callback, { label = 'Confirm', danger = false } = {}) {
   open(
     'confirm',
     title,
@@ -103,7 +104,7 @@ function confirmAction(title, body, callback) {
       body +
       '</p><div class="actions">' +
       btn('close', 'Cancel') +
-      '<button id="confirm" class="gold">Confirm</button></div>',
+      '<button id="confirm" class="' + (danger ? 'danger' : 'gold') + '">' + esc(label) + '</button></div>',
   )
   $('#confirm').onclick = () => {
     dialog.close()
@@ -647,6 +648,13 @@ function receive({ data }) {
     return
   }
   if (!data.state) return
+  if (data.kind === 'resetData') {
+    try {
+      for (const key of [...legacyKeys, archiveProgressKey]) localStorage.removeItem(key)
+    } catch {}
+    location.reload()
+    return
+  }
   const old = s
   s = data.state
   lastClock = s.clock
@@ -1126,6 +1134,14 @@ document.addEventListener('click', (e) => {
     case 'restore':
       confirmAction('Restore backup?', 'This replaces current progress and pauses Auto Roll.', () =>
         send('restore'),
+      )
+      break
+    case 'resetData':
+      confirmAction(
+        'Reset game data?',
+        'This permanently clears your game progress, settings, and backups on this device. Export your save first if you want to keep a copy.',
+        () => send('resetData'),
+        { label: 'Reset Data', danger: true },
       )
       break
     case 'import':
