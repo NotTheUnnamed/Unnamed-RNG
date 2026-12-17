@@ -1,11 +1,11 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 const ownerId = '611204110955446301'
 const oneHour = 3600_000
 const csrfCookie = '__Host-rng-discord'
 const credential = /^[A-Za-z0-9_-]{43}$/
 const sessionId = /^[0-9]{17,20}$/
-const keyFrom = (secret) => createHash('sha256').update(secret).digest()
+const keyFrom = (secret) => createHmac('sha256', secret).update('Unnamed RNG Discord sessions v1').digest()
 const proofOf = (value) => createHash('sha256').update(value).digest('base64url')
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' &&
   Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -32,8 +32,7 @@ function unseal(key, type, token) {
 
 function configuration() {
   const { DISCORD_CLIENT_SECRET, DISCORD_REDIRECT_URI, DISCORD_SESSION_SECRET, GAME_URL } = process.env
-  if (!DISCORD_CLIENT_SECRET || !DISCORD_REDIRECT_URI || !GAME_URL || (DISCORD_SESSION_SECRET?.length ?? 0) < 43)
-    return
+  if (!DISCORD_REDIRECT_URI || !GAME_URL) return
   const game = new URL(GAME_URL)
   const redirect = new URL(DISCORD_REDIRECT_URI)
   if (game.protocol !== 'https:' || redirect.protocol !== 'https:' || game.hash || game.search) return
@@ -42,9 +41,17 @@ function configuration() {
     secret: DISCORD_CLIENT_SECRET,
     redirect,
     game,
-    key: keyFrom(DISCORD_SESSION_SECRET),
+    key: DISCORD_CLIENT_SECRET && keyFrom(DISCORD_SESSION_SECRET || DISCORD_CLIENT_SECRET),
     admins: new Set((process.env.DISCORD_ADMINS || '').toLowerCase().split(',').map((x) => x.trim())),
   }
+}
+
+function avatarUrl({ id, avatar, discriminator }) {
+  if (typeof avatar === 'string' && /^(a_)?[a-f0-9]{32}$/i.test(avatar))
+    return 'https://cdn.discordapp.com/avatars/' + id + '/' + avatar + '.png?size=64'
+  const legacy = Number(discriminator)
+  const index = legacy > 0 ? legacy % 5 : Number((BigInt(id) >> 22n) % 6n)
+  return 'https://cdn.discordapp.com/embed/avatars/' + index + '.png'
 }
 
 const cookie = (value, age) => csrfCookie + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + age
@@ -78,6 +85,7 @@ export default async function handler(req, res) {
   }
   if (req.method === 'OPTIONS') return res.status(204).end()
   if (req.method !== 'GET') return res.status(405).end()
+  if (!cfg.key) return res.status(503).json({ error: 'The Discord service still needs to be configured.' })
   if (action === 'status') {
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
     const proof = req.headers['x-discord-proof']
@@ -85,7 +93,14 @@ export default async function handler(req, res) {
     if (!session || !credential.test(proof || '') || !equal(session.challenge, proofOf(proof))) return authFailed(res)
     const owner = session.id === ownerId
     const admin = owner || cfg.admins.has(session.username + ':' + session.id)
-    return res.status(200).json({ username: session.username, admin, owner })
+    return res.status(200).json({
+      username: session.username,
+      displayName: session.displayName,
+      avatarUrl: session.avatarUrl,
+      expiresIn: Math.max(0, session.expires - Date.now()),
+      admin,
+      owner,
+    })
   }
   if (action === 'start') {
     const challenge = query.get('challenge')
@@ -126,10 +141,17 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(5500),
     })
     if (!profile.ok) throw Error('Discord identity failed')
-    const { id, username } = await profile.json()
+    const { id, username, global_name, avatar, discriminator } = await profile.json()
     if (!sessionId.test(id) || typeof username !== 'string' || !username || username.length > 32)
       throw Error('Invalid Discord identity')
-    const token = seal(cfg.key, 'session', { id, username: username.toLowerCase(), challenge: pending.challenge, expires: Date.now() + oneHour })
+    const token = seal(cfg.key, 'session', {
+      id,
+      username: username.toLowerCase(),
+      displayName: (typeof global_name === 'string' && global_name.trim().slice(0, 32)) || username,
+      avatarUrl: avatarUrl({ id, avatar, discriminator }),
+      challenge: pending.challenge,
+      expires: Date.now() + oneHour,
+    })
     return replyToGame(res, cfg, 'discord_session', token)
   } catch {
     return replyToGame(res, cfg, 'discord_error', 'Discord sign-in failed. Try again.')

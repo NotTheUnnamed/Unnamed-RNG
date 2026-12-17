@@ -26,9 +26,21 @@
     </div>
     <div id="shell">
       <header>
-        <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell">
-          <img src="art/emblem.webp" alt="" /> <span>Unnamed’s RNG</span>
-        </button>
+        <div class="brand-stack">
+          <button id="brand" data-do="goodbye" aria-label="Unnamed's RNG farewell">
+            <img src="art/emblem.webp" alt="" /> <span>Unnamed’s RNG</span>
+          </button>
+          <div class="player-card" role="group" aria-label="Player profile">
+            <span class="player-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <circle cx="12" cy="8" r="3" />
+                <path d="M5.5 19v-1.1c0-2.4 2-4.4 4.4-4.4h4.2c2.4 0 4.4 2 4.4 4.4V19" />
+              </svg>
+              <img id="playerAvatar" alt="" width="64" height="64" referrerpolicy="no-referrer" hidden />
+            </span>
+            <bdi id="playerName">Guest</bdi>
+          </div>
+        </div>
         <nav id="nav" aria-label="Game sections" hidden></nav>
         <div class="tools">
           <span id="active"></span>
@@ -210,7 +222,7 @@
       async function start() {
         const workers = navigator.serviceWorker
         // Older cached scripts expect intro buttons that are no longer present.
-        const workerURL = new URL('sw.js?boot=4', document.baseURI)
+        const workerURL = new URL('sw.js?boot=5', document.baseURI)
         if (workers?.controller && workers.controller.scriptURL !== workerURL.href) {
           const changed = new Promise((resolve) =>
             workers.addEventListener('controllerchange', resolve, { once: true }),

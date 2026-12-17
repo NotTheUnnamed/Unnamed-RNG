@@ -1306,6 +1306,7 @@ async function loadAssets() {
 }
 
 let terminal, terminalLoading, operatorRequest = 0
+let discordProfileExpiry
 const operatorReplies = new Map()
 function operator(command, args = []) {
   return new Promise((resolve) => {
@@ -1318,6 +1319,18 @@ function showDiscordAccount(account) {
   discordAccount = account
   terminal?.setAccount(account)
   set('#discordLabel', account ? 'Discord · ' + account.username + ' · Sign out' : 'Sign in with Discord')
+  const name = account?.displayName || account?.username || 'Guest'
+  set('#playerName', name)
+  $('#playerName').title = name
+  const avatar = $('#playerAvatar')
+  avatar.hidden = true
+  avatar.onload = () => { avatar.hidden = false }
+  avatar.onerror = () => { avatar.hidden = true }
+  if (account?.avatarUrl) avatar.src = account.avatarUrl
+  else avatar.removeAttribute('src')
+  clearTimeout(discordProfileExpiry)
+  if (Number.isFinite(account?.expiresIn))
+    discordProfileExpiry = setTimeout(signOutDiscord, account.expiresIn)
 }
 async function signOutDiscord() {
   discordLogout()

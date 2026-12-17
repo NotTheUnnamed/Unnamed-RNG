@@ -38,7 +38,7 @@ The Discord sign-in service runs independently from GitHub Pages. Deploy the `ba
 | `DISCORD_CLIENT_ID` | Optional. Defaults to `1406921951196221520`. |
 | `DISCORD_REDIRECT_URI` | `https://unnamed-rng-auth.vercel.app/api/discord` |
 | `DISCORD_CLIENT_SECRET` | The existing client secret from the Discord Developer Portal. |
-| `DISCORD_SESSION_SECRET` | A fresh cryptographically random 32-byte secret encoded as base64url or hex. |
+| `DISCORD_SESSION_SECRET` | Optional independent encryption key. Use a random 32-byte secret encoded as base64url or hex. By default the service derives a session key from the Discord client secret. |
 | `DISCORD_ADMINS` | Optional comma-separated `username:userID` pairs. Leave unset for owner-only access. |
 
 Add the exact `DISCORD_REDIRECT_URI` to the application’s OAuth2 redirects in Discord and redeploy the Vercel project after changing its variables. The OAuth callback requests only the Discord identity and the game verifies the current role online for every privileged command. Browser saves remain local. The game’s commands enforce these roles through their normal UI and worker, while local save files can still be edited outside the game.

@@ -195,7 +195,7 @@ kbd {
   padding: env(safe-area-inset-top) max(3.4vw, env(safe-area-inset-right)) env(safe-area-inset-bottom)
     max(3.4vw, env(safe-area-inset-left));
   display: grid;
-  grid-template-rows: var(--bar) minmax(0, 1fr) var(--foot);
+  grid-template-rows: calc(var(--bar) + var(--profile-row, 0rem)) minmax(0, 1fr) var(--foot);
 }
 header,
 footer,
@@ -243,6 +243,67 @@ nav button {
 }
 #brand img {
   width: 2.35rem;
+}
+body:not(.boot) {
+  --profile-row: 2rem;
+}
+.brand-stack {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  gap: 0.12rem;
+}
+.brand-stack #brand {
+  padding-block: 0.2rem;
+}
+.player-card {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 9.5rem;
+  gap: 0.42rem;
+  padding: 0.22rem 0.62rem 0.22rem 0.26rem;
+  border-radius: 10px;
+  border: 1px solid #d7e2ff24;
+  background: #161c36cc;
+  color: #e0e7fa;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.player-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.6rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #30395a;
+  color: #c5cfea;
+}
+.player-avatar svg {
+  width: 76%;
+  height: 76%;
+}
+.player-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#playerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .player-card {
+    max-width: min(9rem, 30vw);
+  }
 }
 .tools {
   gap: 0.2rem;
