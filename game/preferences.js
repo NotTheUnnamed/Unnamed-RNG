@@ -24,7 +24,7 @@ export const settings = {
     volume: ['Master volume', 0, 100, 1, 40],
     menu: ['Menu music', 0, 100, 1, 30],
     roll: ['Roll sounds', 0, 100, 1, 40],
-    music: ['Equipped title music', 0, 100, 1, 50],
+    music: ['Title music', 0, 100, 1, 50],
     scene: ['Cinematic sounds', 0, 100, 1, 65],
   },
   Cutscenes: {

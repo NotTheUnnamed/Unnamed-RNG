@@ -208,8 +208,9 @@ function backdrop(key) {
   }
   picture.src = key
 }
-function apply() {
+function apply(resetTitleMusic = false) {
   if (!s) return
+  if (resetTitleMusic) audio.rolled = null
   const o = s.settings
   const key = JSON.stringify(o) + cal.key
   const eq = titles.get(s.equipped)?.r
@@ -246,7 +247,7 @@ function apply() {
     audio.configure(o)
     cinema.o = o
     cinema.fools = cal.key.includes('fools')
-    if (!o.cinema) cinema.clear()
+    if (!o.cinema) cinema.clear(true)
     document.title =
       "Unnamed's RNG — " + (event?.id === 'fools' ? 'April Fools · 0.0' : 'The Final Update')
     html('#active', cal.active.map((e) => '<span>' + icon(e.icon) + ' ' + e.name + '</span>').join(''))
@@ -268,6 +269,7 @@ function apply() {
   const music = song(eq)
   const inMenu = !playing && (tab === 'menu' || !eq)
   if (
+    resetTitleMusic ||
     audio.trackVolume !== o.music ||
     audio.menuVolume !== o.menu ||
     audio.inMenu !== inMenu ||
@@ -614,6 +616,9 @@ function receive({ data }) {
   lastClock = s.clock
   offset = data.offset
   const seasonChanged = old && old.pass.number !== s.pass.number
+  const replacedSave = ['import', 'restore'].includes(data.kind)
+  const equipmentChanged =
+    old && (old.equipped !== s.equipped || old.stock.equipped !== s.stock.equipped)
   m = modifiers(s, data.adminLuck)
   if (data.reply) {
     operatorReply?.(data.reply)
@@ -624,9 +629,9 @@ function receive({ data }) {
     if (dialogKey === 'calendar') openCalendar()
     if (tab === 'titles') refreshList()
   }
-  apply()
+  apply(replacedSave || equipmentChanged)
   if (!old || !loader.hidden) return
-  if (seasonChanged || ['import', 'restore'].includes(data.kind)) {
+  if (seasonChanged || replacedSave) {
     if (dialog.open) dialog.close()
     cinema.clear()
     $('#stage').dataset.roll = ''
@@ -650,16 +655,18 @@ function receive({ data }) {
     if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
     if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
       toast('Discovered ' + titles.get(s.history[0].id).name)
+    let skippedSong
     for (const h of data.results) {
       const t = titles.get(h.id)
-      if (
-        s.settings.cinema &&
-        (t.r.pass || (t.r.rank >= s.settings.threshold && (!s.settings.onlyNew || h.first)))
-      ) {
-        if (t.r.pass && tab === 'pass') cinema.blocked = false
-        cinema.enqueue(t)
+      if (!t.r.pass && (t.r.rank < s.settings.threshold || (s.settings.onlyNew && !h.first))) continue
+      if (!s.settings.cinema) {
+        skippedSong = song(t.r)
+        continue
       }
+      if (t.r.pass && tab === 'pass') cinema.blocked = false
+      cinema.enqueue(t, true)
     }
+    if (skippedSong) audio.playRolled(skippedSong)
     if (
       data.kind === 'claim' &&
       s.pass.claimed > old.pass.claimed &&
@@ -1123,8 +1130,8 @@ document.addEventListener('visibilitychange', () => {
   if (!s) return
   send('visibility', null, document.hidden)
   if (document.hidden) {
+    cinema.clear(true)
     audio.pause()
-    cinema.clear()
     clearTimeout(uiTimer)
   } else {
     audio.ambient()

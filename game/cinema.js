@@ -115,10 +115,7 @@ export class Mixer {
       roll: new Audio(),
     }
     this.menuGain = 1
-    for (const [id, a] of Object.entries(this.channels)) {
-      a.loop = id === 'menu' || id === 'music'
-      a.preload = 'none'
-    }
+    for (const a of Object.values(this.channels)) a.preload = 'none'
   }
   setVolume(id) {
     const a = this.channels[id]
@@ -154,7 +151,7 @@ export class Mixer {
     this.active = true
     this.ambient()
   }
-  play(id, name, start = beats[name]?.[0] || 0) {
+  play(id, name, start = beats[name]?.[0] || 0, restart = false) {
     const a = this.channels[id]
     if (!this.active || !name || document.hidden || !a.volume) {
       a.pause()
@@ -166,23 +163,38 @@ export class Mixer {
       this.setVolume(id)
       a.src = track(name)
     }
-    if (changed || !a.loop) a.currentTime = start
-    if (id === 'reveal') a.loop = name === 'polarr'
+    a.loop = id === 'menu' || id === 'music' || (id === 'reveal' && name === 'polarr')
+    if (changed || restart || !a.loop || id === 'reveal') a.currentTime = start
     if (a.paused || changed)
       a.play().catch((error) => {
         if (error.name !== 'AbortError') console.warn('Playback failed', name, error.name)
       })
+    return id
   }
-  ambient() {
-    const [id, name] = this.inMenu ? ['menu', this.eventMusic || 'mainEvent3'] : ['music', this.equipped]
+  ambient(restart = false) {
+    const [id, name] = this.inMenu
+      ? ['menu', this.eventMusic || 'mainEvent3']
+      : ['music', this.rolled || this.equipped]
     this.channels[this.inMenu ? 'music' : 'menu'].pause()
-    this.play(id, this.busy ? null : name)
+    this.play(id, this.busy ? null : name, undefined, restart && id === 'music')
   }
-  finish() {
+  playRolled(name) {
+    this.rolled = name
+    this.ambient(true)
+  }
+  finish(name, channel) {
+    if (name && channel) {
+      // Keep the element playing so the song carries on at the same position.
+      const playing = this.channels[channel]
+      this.channels[channel] = this.channels.music
+      this.channels.music = playing
+      this.setVolume('music')
+    }
     this.channels.scene.pause()
     this.channels.reveal.pause()
     this.busy = false
-    this.ambient()
+    if (name) this.rolled = name
+    this.ambient(!!name && !channel)
   }
   pause() {
     for (const a of Object.values(this.channels)) a.pause()
@@ -295,13 +307,16 @@ export class Cinema {
       if (this.current && !el.open) this.finish()
     }
   }
-  enqueue(t) {
-    if (!this.current || t.id !== this.current.id) this.queue.set(t.id, t)
+  enqueue(t, rolled = false) {
+    const queued = t.id === this.current?.t.id ? this.current : this.queue.get(t.id)
+    if (queued) queued.rolled ||= rolled
+    else this.queue.set(t.id, { t, rolled })
     this.next()
   }
   next() {
     if (this.current || !this.queue.size || document.hidden || this.blocked) return
-    const t = (this.current = this.queue.values().next().value)
+    this.current = this.queue.values().next().value
+    const { t } = this.current
     this.queue.delete(t.id)
     const { r } = t
     const s = (this.spec = sceneSpec(t, this.fools))
@@ -324,7 +339,8 @@ export class Cinema {
     this.el.showModal()
     this.mixer.busy = true
     this.mixer.ambient()
-    this.mixer.play('scene', s.cue, s.entry)
+    const channel = this.mixer.play('scene', s.cue, s.entry)
+    this.songChannel = s.cue === s.music ? channel : null
     this.text.dataset.theme = r.event || r.bucket
     this.text.style.setProperty('--scene-color', s.a)
     this.start = performance.now()
@@ -333,24 +349,25 @@ export class Cinema {
     this.last = -1000
     this.frame(this.start)
   }
-  finish() {
+  finish(keepMusic = true) {
     cancelAnimationFrame(this.animation)
     clearTimeout(this.timer)
     if (!this.current) return
+    const name = keepMusic && this.current.rolled ? this.spec.music : null
     this.current = null
     this.el.close()
     this.text.replaceChildren()
     this.canvas.width = this.canvas.height = 1
     this.poster = this.icon = null
-    this.mixer.finish()
+    this.mixer.finish(name, this.songChannel)
     this.next()
   }
-  clear() {
+  clear(keepMusic = false) {
     this.queue.clear()
-    this.finish()
+    this.finish(keepMusic)
   }
   frame(now) {
-    const t = this.current
+    const t = this.current?.t
     if (!t) return
     const s = this.spec,
       o = this.o,
@@ -370,7 +387,7 @@ export class Cinema {
       this.revealed = true
       if (s.cue !== s.music) {
         this.mixer.channels.scene.pause()
-        this.mixer.play('reveal', s.music)
+        this.songChannel = this.mixer.play('reveal', s.music)
       }
     }
     const g = this.g,

@@ -75,6 +75,26 @@ async function test() {
     )
     await p.keyboard.press('Escape')
     await p.waitForSelector('#movie', { state: 'hidden' })
+    await p.evaluate(() => {
+      const { cinema, groups } = studio
+      cinema.enqueue(groups.get('expBgImg').entries[0], true)
+      cancelAnimationFrame(cinema.animation)
+      cinema.frame(cinema.start + cinema.duration * 0.85)
+      cancelAnimationFrame(cinema.animation)
+    })
+    const song = await p.waitForFunction(() => {
+      const a = studio.audio.channels.reveal
+      return a.dataset.name === 'exp' && !a.paused && a.currentTime > 0.3 && a
+    })
+    const position = await song.evaluate((a) => a.currentTime)
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#movie', { state: 'hidden' })
+    assert.ok(
+      await song.evaluate(
+        (a, start) => a === studio.audio.channels.music && !a.paused && a.currentTime >= start,
+        position,
+      ),
+    )
     assert.deepEqual(errors, [])
     console.log('Scene checks passed')
   } finally {

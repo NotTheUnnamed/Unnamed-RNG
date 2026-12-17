@@ -192,6 +192,47 @@ async function test() {
       await p.keyboard.press('Escape')
       await click('#roll')
       await p.waitForSelector('#stage h2 strong:text-is("Good")')
+
+      await tab('settings')
+      await click('[data-id=Cutscenes]')
+      await p.locator('[data-set=threshold]').fill('0')
+      await tab('roll')
+      const forceRoll = async (id) => {
+        await click('#consoleButton')
+        await command('forceRollTitle ' + id, 'Next roll')
+        await p.keyboard.press('Escape')
+        await click('#roll')
+      }
+      await forceRoll('commonBgImg')
+      await p.waitForSelector('#movie')
+      const playing = await p.waitForFunction(() =>
+        sounds.find(
+          (a) => a.dataset.name === 'legacy-common' && !a.paused && !a.seeking && a.currentTime > 0,
+        ),
+      )
+      const position = await playing.evaluate((a) => a.currentTime)
+      await p.waitForSelector('#movie', { state: 'hidden' })
+      assert.ok(
+        await playing.evaluate((a, start) => a.loop && !a.paused && a.currentTime > start, position),
+      )
+
+      await forceRoll('expBgImg')
+      await p.waitForSelector('#movie')
+      assert.equal(await p.evaluate(() => sounds.some((a) => a.dataset.name === 'exp')), false)
+      await click('#movie button')
+      await p.waitForFunction(() =>
+        sounds.some((a) => a.dataset.name === 'exp' && a.loop && !a.paused && a.currentTime > 0.2),
+      )
+
+      await tab('settings')
+      await p.locator('[data-set=cinema]').uncheck()
+      await tab('roll')
+      await forceRoll('griBgImg')
+      await p.waitForFunction(() =>
+        sounds.some((a) => a.dataset.name === 'gri' && a.loop && !a.paused && a.currentTime > 0.2),
+      )
+      assert.equal(await p.locator('#movie').isVisible(), false)
+
       await click('#consoleButton')
       await command('logout', 'Logged out')
       await p.keyboard.press('Escape')
