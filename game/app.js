@@ -208,9 +208,8 @@ function backdrop(key) {
   }
   picture.src = key
 }
-function apply(resetTitleMusic = false) {
+function apply(results = []) {
   if (!s) return
-  if (resetTitleMusic) audio.rolled = null
   const o = s.settings
   const key = JSON.stringify(o) + cal.key
   const eq = titles.get(s.equipped)?.r
@@ -257,6 +256,15 @@ function apply(resetTitleMusic = false) {
     mute.setAttribute('aria-label', mute.title)
     lastSettings = key
   }
+  // Start any reveal before updating the soundtrack so its opening cue plays first.
+  if (o.cinema) {
+    for (const h of results) {
+      const t = titles.get(h.id)
+      if (!t.r.pass && (t.r.rank < o.threshold || (o.onlyNew && !h.first))) continue
+      if (t.r.pass && tab === 'pass') cinema.blocked = false
+      cinema.enqueue(t, !t.r.pass)
+    }
+  }
   const menuMusic = {
     winter: 'main',
     valentines: 'main',
@@ -267,9 +275,8 @@ function apply(resetTitleMusic = false) {
     halloween: 'mainEvent3',
   }[event?.id]
   const music = song(eq)
-  const inMenu = !playing && (tab === 'menu' || !eq)
+  const inMenu = !playing && !eq
   if (
-    resetTitleMusic ||
     audio.trackVolume !== o.music ||
     audio.menuVolume !== o.menu ||
     audio.inMenu !== inMenu ||
@@ -617,8 +624,6 @@ function receive({ data }) {
   offset = data.offset
   const seasonChanged = old && old.pass.number !== s.pass.number
   const replacedSave = ['import', 'restore'].includes(data.kind)
-  const equipmentChanged =
-    old && (old.equipped !== s.equipped || old.stock.equipped !== s.stock.equipped)
   m = modifiers(s, data.adminLuck)
   if (data.reply) {
     operatorReply?.(data.reply)
@@ -629,17 +634,17 @@ function receive({ data }) {
     if (dialogKey === 'calendar') openCalendar()
     if (tab === 'titles') refreshList()
   }
-  apply(replacedSave || equipmentChanged)
-  if (!old || !loader.hidden) return
+  if (!old || !loader.hidden) return apply()
   if (seasonChanged || replacedSave) {
     if (dialog.open) dialog.close()
     cinema.clear()
     $('#stage').dataset.roll = ''
     go(tab)
   }
+  apply(document.hidden ? [] : data.results)
   if (
     showingStock() &&
-    ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind)
+    (data.changed || ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind))
   )
     requestCopies(copyCursor?.anchor, copyCursor?.back)
   if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
@@ -655,18 +660,6 @@ function receive({ data }) {
     if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
     if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
       toast('Discovered ' + titles.get(s.history[0].id).name)
-    let skippedSong
-    for (const h of data.results) {
-      const t = titles.get(h.id)
-      if (!t.r.pass && (t.r.rank < s.settings.threshold || (s.settings.onlyNew && !h.first))) continue
-      if (!s.settings.cinema) {
-        skippedSong = song(t.r)
-        continue
-      }
-      if (t.r.pass && tab === 'pass') cinema.blocked = false
-      cinema.enqueue(t, true)
-    }
-    if (skippedSong) audio.playRolled(skippedSong)
     if (
       data.kind === 'claim' &&
       s.pass.claimed > old.pass.claimed &&
@@ -1042,7 +1035,7 @@ document.addEventListener('click', (e) => {
     case 'tiers':
       open(
         'tiers',
-        'Discard duplicates',
+        'Skip titles by tier',
         Object.entries(buckets)
           .filter(([k]) => k !== 'pass')
           .map(
@@ -1163,63 +1156,81 @@ function introChoice() {
     reduced.dataset.changed = 'true'
   }
   return new Promise((resolve) => {
-    const finish = (skip) => {
+    $('#loadStart').onclick = () => {
       $('#warning').hidden = true
       $('#loadSequence').hidden = false
-      document.body.classList.toggle('skip-intro', skip || reduced.checked)
-      $('#reduceIntro').hidden = skip || reduced.checked
+      document.body.classList.toggle('skip-intro', reduced.checked)
+      $('#reduceIntro').hidden = reduced.checked
       $('#reduceIntro').onclick = () => {
         document.body.classList.add('skip-intro')
         $('#reduceIntro').hidden = true
       }
-      audio.fadeInMenu()
+      if (audio.equipped) audio.unlock()
+      else audio.fadeInMenu()
       resolve(reduced.checked)
     }
-    $('#loadStart').onclick = () => finish(false)
-    $('#loadSkip').onclick = () => finish(true)
   })
 }
 
+async function prepareAssets(signal) {
+  await preload(({ loaded, total, complete, count, phase }) => {
+    if (signal.aborted) return
+    progress((100 * loaded) / total, phase)
+    set(
+      '#loadCount',
+      num(complete) +
+        ' / ' +
+        num(count) +
+        ' · ' +
+        Math.round(loaded / 1_000_000) +
+        ' / ' +
+        Math.round(total / 1_000_000) +
+        ' MB',
+    )
+  }, signal)
+  signal.throwIfAborted()
+  await Promise.all([
+    $('#logo').decode(),
+    document.fonts.load('650 32px Cinzel'),
+    document.fonts.load('500 16px Outfit'),
+  ])
+}
+
 async function loadAssets() {
+  const retry = $('#retry'),
+    stream = $('#stream')
+  stream.hidden = false
   while (true) {
     const controller = new AbortController()
+    const skipped = new Promise((resolve) => {
+      stream.onclick = () => {
+        resolve()
+        controller.abort()
+      }
+    })
     try {
-      await preload((status) => {
-        const { loaded, total, complete, count, phase } = status
-        const pct = (100 * loaded) / total
-        progress(pct, phase)
-        set(
-          '#loadCount',
-          num(complete) +
-            ' / ' +
-            num(count) +
-            ' · ' +
-            Math.round(loaded / 1_000_000) +
-            ' / ' +
-            Math.round(total / 1_000_000) +
-            ' MB',
-        )
-      }, controller.signal)
-      progress(100, 'All assets ready')
-      return
+      // Service worker registration and font loading cannot be aborted.
+      await Promise.race([prepareAssets(controller.signal), skipped])
+      break
     } catch (e) {
       controller.abort()
       progress(0, e.message || 'The asset cache could not be prepared.')
       $('#reduceIntro').hidden = true
       document.body.classList.add('boot-error')
-      const retry = $('#retry'),
-        stream = $('#stream')
       const choice = await new Promise((resolve) => {
-        retry.hidden = stream.hidden = false
+        retry.hidden = false
         retry.onclick = () => resolve(true)
         stream.onclick = () => resolve(false)
         retry.focus()
       })
-      retry.hidden = stream.hidden = true
+      retry.hidden = true
+      retry.onclick = null
       document.body.classList.remove('boot-error')
-      if (!choice) return
+      if (!choice) break
     }
   }
+  stream.hidden = true
+  stream.onclick = null
 }
 
 let terminal, terminalLoading, operatorReply
@@ -1312,11 +1323,7 @@ async function start() {
     if (reduced !== s.settings.reduced) send('setting', 'reduced', reduced)
     progress(1, 'Preparing asset cache')
     await loadAssets()
-    await Promise.all([
-      $('#logo').decode(),
-      document.fonts.load('650 32px Cinzel'),
-      document.fonts.load('500 16px Outfit'),
-    ])
+    if (!worker) return
     loader.hidden = true
     document.body.classList.remove('boot', 'boot-error', 'skip-intro')
     go('menu')

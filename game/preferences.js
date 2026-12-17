@@ -9,8 +9,7 @@ export const settings = {
   Gameplay: {
     backgroundArt: ['Show rolled artwork during manual play', true],
     background: ['Roll while in the background', true],
-    autoEquip: ['Equip new discoveries', false],
-    skip: ['Discard duplicates below odds of 1 in', 0, 50000000000, 1, 0],
+    skip: ['Skip titles below odds of 1 in', 0, 50000000000, 1, 0],
   },
   Graphics: {
     quality: ['Animation quality', ['Minimal', 'Standard', 'High', 'Ultra'], 1],

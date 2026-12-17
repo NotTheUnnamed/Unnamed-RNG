@@ -94,7 +94,8 @@ async function test() {
       store.db.close()
     })
     await p.goto(url)
-    await click('#loadSkip')
+    assert.equal(await p.locator('#warning button').count(), 1)
+    await click('#loadStart')
     await p.waitForSelector('[data-do=play]', { timeout: 60000 })
     await click('[data-do=play]')
     await p.locator('.buffIcon').first().hover()
@@ -185,13 +186,16 @@ async function test() {
       await command('setRolls 4096', '4,096')
       assert.match(await p.locator('#hud').textContent(), /4,096/)
       await command('givePotion "Lucky Potion" 20', '×20')
-      await command('giveTitle "Common" "Natural" 2', '×2')
+      await command('giveTitle "Common" "Natural" 2', 'Natural ×2')
       await command('removeBuff luckyPotion forever', 'effect updated')
       await p.waitForSelector('.buffIcon[data-id=luckyPotion]', { state: 'detached' })
       await command('forceRollTitle "Common" "Good"', 'Next roll')
       await p.keyboard.press('Escape')
       await click('#roll')
       await p.waitForSelector('#stage h2 strong:text-is("Good")')
+      await p.waitForFunction(() =>
+        sounds.some((a) => a.dataset.name === 'legacy-common' && a.loop && !a.paused),
+      )
 
       await tab('settings')
       await click('[data-id=Cutscenes]')
@@ -225,6 +229,19 @@ async function test() {
       )
 
       await tab('settings')
+      await click('[data-id=Gameplay]')
+      await p.locator('[data-set=skip]').fill('1000')
+      await tab('roll')
+      await forceRoll('epicBgImg')
+      await p.waitForSelector('#stage h2 strong:text-is("Mythic")')
+      assert.equal(await p.locator('#movie').isVisible(), false)
+      assert.ok(
+        await p.evaluate(() => sounds.some((a) => a.dataset.name === 'exp' && !a.paused)),
+      )
+      await tab('titles')
+      await p.waitForSelector('.copyTile:has-text("Equipped"):has-text("1106")')
+      await tab('settings')
+      await click('[data-id=Cutscenes]')
       await p.locator('[data-set=cinema]').uncheck()
       await tab('roll')
       await forceRoll('griBgImg')
@@ -264,7 +281,23 @@ async function test() {
       assert.deepEqual(range, [206, 20])
     }
     await p.reload()
-    await click('#loadSkip')
+    if (!full) {
+      await p.evaluate(() => {
+        navigator.serviceWorker.register = () => new Promise(() => {})
+      })
+    }
+    await click('#loadStart')
+    if (!full) {
+      await p.getByRole('button', {
+        name: "Press this to skip loading assets if the loading breaks or you're inpatient.",
+        exact: true,
+      }).click()
+    }
+    await p.waitForSelector('[data-do=play]')
+    await p.waitForFunction(
+      (name) => sounds.some((a) => a.dataset.name === name && !a.paused && a.currentTime > 0.2),
+      full ? 'orb' : 'gri',
+    )
     await click('[data-do=play]')
     await tab('potions')
     assert.match(await p.locator('#crateCount').textContent(), /1/)

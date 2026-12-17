@@ -207,13 +207,13 @@ export class Engine {
     if (markQuestRoll(s.daily, r, auto, m)) this.completeDay()
     const first = !s.discoveries[id],
       luck = 1 + m.luck / 100
-    const saved =
-      first || s.favorites.includes(id) || (!s.discard.includes(r.bucket) && r.rank >= s.settings.skip)
+    const skipped = s.discard.includes(r.bucket) || r.rank < s.settings.skip
+    const saved = !skipped || first || s.favorites.includes(id)
     if (first) s.discoveries[id] = { roll: s.rolls, luck, time: t }
     if (saved) {
       s.owned[id] = (s.owned[id] || 0) + 1
       const serial = this.onCopy?.(id, { roll: s.rolls, luck, time: t })
-      if (first && s.settings.autoEquip) {
+      if (!skipped) {
         s.equipped = id
         if (s.stock) {
           s.stock.equipped = serial
@@ -230,7 +230,8 @@ export class Engine {
     const h = { id, roll: s.rolls, luck, first, saved }
     s.history.unshift(h)
     if (s.history.length > 80) s.history.pop()
-    if (first || (r.rank >= s.settings.threshold && this.results.length < 32)) this.results.push(h)
+    if (!skipped && (first || (r.rank >= s.settings.threshold && this.results.length < 32)))
+      this.results.push(h)
     s.pass.xp += 1 + (first ? 10 : 0) + (s.rolls % 1000 === 0 ? 100 : 0)
     s.next = t + m.delay + (auto ? 5 : 0)
     let update = false

@@ -17,7 +17,7 @@ Roll for titles, collect potions and work toward Seasoned. The game saves automa
 - **Daily quests** refresh at 00:00 UTC. Complete all four to advance the streak and earn one Potion Crate. Open it in **Quests** or **Potions → Crates** to see the odds and draw a stack of potions. Each seven-day milestone multiplies rewards by 1.10. Two unfinished quests can be rerolled per day.
 - Open the command prompt with **Backquote** or the terminal button. Type `console` to expand it, `help` for the command reference, `min` to minimize and `exit` to close. The archive is available to guests. After the legacy two-step login, commands affect the active local save. Use `simulate 2032-04-01` for a temporary sandbox, `reset` to return to live play and `logout` to end admin mode. Luck overrides and pending forced rolls are temporary.
 - **Stats → Achievements** shows progress and rewards. Select an achievement and claim its potions once. Your highest collector tier applies automatically.
-- **Titles → Storage** and **Collection** both offer Class sorting. Equip a stored copy to play its theme. Use **Replay** to see the reveal.
+- Each roll equips its new copy and plays its theme. Set an odds threshold or skip tiers in **Settings → Gameplay** to keep your current title and music on matching rolls. First discoveries and favorites still go into storage. You can also equip a copy in **Titles → Storage** or use **Replay** to see its reveal.
 - Hover or focus a buff next to the console for its effect and remaining duration. Select **+** to expand more than five effects.
 - **Unnamed’s Pass** supports vertical mouse wheels, horizontal scrolling and arrow keys. Every player sees the same rewards for a given season. At 400 ms per roll, level 200 takes about 24½ days of continuous play.
 - Background rolling applies while the session stays open. Closing the game ends the session. Only one tab can write to the same save at once.
@@ -26,7 +26,7 @@ Roll for titles, collect potions and work toward Seasoned. The game saves automa
 
 Use Node 24 or newer. From the repository root run `node tools/serve.cjs` and open [the local game](http://127.0.0.1:4173/). ES modules, the dedicated worker and storage require HTTP on localhost or HTTPS in production. No build or package installation is needed to play.
 
-The first startup caches about 439 MB of local game assets. **Skip intro** skips the opening animation. Both startup buttons still finish the cache before opening the menu. Storage or network errors offer **Retry** and **Continue online**. A completed cache can launch and roll offline. Regenerate the manifest with `node tools/manifest.cjs` after changing a runtime file.
+The first startup caches about 439 MB of local game assets. Select **Start loading** after the photosensitivity notice. During loading, **Skip intro** skips the animation. The gray text at the bottom lets you skip the remaining downloads and play online. A completed cache can launch and roll offline. Regenerate the manifest with `node tools/manifest.cjs` after changing a runtime file.
 
 [The local preview studio](http://127.0.0.1:4173/tools/preview.html) accepts UTC dates and any title. It imports the renderer and calendar without opening the game database, creating a gameplay worker or granting rewards. It only runs on loopback hosts.
 

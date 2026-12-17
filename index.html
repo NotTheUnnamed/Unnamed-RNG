@@ -57,7 +57,6 @@
               <button id="loadStart" class="gold">
                 <i class="fa-solid fa-play" aria-hidden="true"></i> Start loading
               </button>
-              <button id="loadSkip">Skip intro</button>
             </div>
           </div>
           <div id="loadSequence" class="load-sequence" hidden>
@@ -80,9 +79,11 @@
             <div class="boot-actions">
               <button id="reduceIntro">Skip intro</button>
               <button id="retry" class="gold" hidden>Retry</button>
-              <button id="stream" hidden>Continue online</button>
             </div>
           </div>
+          <button id="stream" type="button" hidden>
+            Press this to skip loading assets if the loading breaks or you're inpatient.
+          </button>
         </section>
         <section id="menu" hidden>
           <div class="hero" aria-hidden="true">
@@ -202,9 +203,24 @@
     </dialog>
     <noscript>JavaScript is required to play Unnamed's RNG.</noscript>
     <script type="module">
-      import('./game/app.js').catch((e) => {
+      async function start() {
+        const workers = navigator.serviceWorker
+        // The previous worker serves a cached app that requires the old intro button.
+        if (workers?.controller?.scriptURL === new URL('sw.js', document.baseURI).href) {
+          const changed = new Promise((resolve) =>
+            workers.addEventListener('controllerchange', resolve, { once: true }),
+          )
+          await workers.register('sw.js?boot=2', { type: 'module', updateViaCache: 'none' })
+          await changed
+          location.reload()
+          return
+        }
+        await import('./game/app.js')
+      }
+      start().catch((e) => {
         document.querySelector('#warning').hidden = true
         document.querySelector('#loadSequence').hidden = false
+        document.querySelector('#reduceIntro').hidden = true
         document.querySelector('#status').textContent = 'Game files could not be loaded. ' + e.message
         const retry = document.querySelector('#retry')
         retry.hidden = false

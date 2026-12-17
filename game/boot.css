@@ -77,10 +77,28 @@ body.boot .footer-tools {
   margin-top: 1rem;
 }
 .load-sequence {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
   animation: warning-in 0.75s cubic-bezier(0.21, 0.69, 0.19, 1) both;
+}
+#stream {
+  flex-shrink: 0;
+  padding: 0.35rem 0.5rem;
+  background: none;
+  border: 0;
+  color: #bcbcbc;
+  font-size: max(0.86rem, 13px);
+  font-weight: 400;
+  text-wrap: balance;
+}
+#stream:hover {
+  text-decoration: underline;
 }
 .load-sequence .intro {
   width: min(100%, 31rem, 80vh);
+  min-height: 0;
+  object-fit: contain;
   mask-image: radial-gradient(ellipse 50% 50%, #000 76%, transparent);
   animation: bootLogo 1.15s cubic-bezier(0.18, 0.65, 0.22, 1) both;
   margin: 0 auto 0.25rem;
@@ -96,6 +114,7 @@ body.boot .footer-tools {
   }
 }
 .boot-meter {
+  flex-shrink: 0;
   height: 0.64rem;
   border: 1px solid #91b1e674;
   padding: 0.12rem;

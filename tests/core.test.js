@@ -158,6 +158,44 @@ test('live moderation changes stock and next roll, isolated simulation cannot wr
   assert.deepEqual(s.effects, {})
   validate(s)
 })
+test('each unskipped roll equips its exact copy and skip rules protect the current one', async () => {
+  const s = blank(start)
+  s.settings.autoEquip = false // An existing save using the old discovery-only option.
+  const stock = new Stock(s, {})
+  const game = new Engine(s, (id, record) => stock.add(id, record))
+  const common = groups.get('commonBgImg').entries[0]
+  const rare = groups.get('equinoxBgImg').entries[0]
+  game.roll(start, false, rare)
+  game.roll(start, true, common)
+  assert.equal(s.equipped, common.id)
+  assert.equal(s.stock.equipped, 0)
+  await stock.flush()
+  await stock.lock(common.id, 0)
+  s.discard.push(rare.r.bucket)
+  game.results = []
+  game.roll(start, true, rare)
+  assert.equal(s.equipped, common.id)
+  assert.equal(s.stock.equippedLocked, true)
+  assert.equal(s.owned[rare.id], 1)
+  s.discard = []
+  s.settings.skip = 100
+  const other = groups.get('epicBgImg').entries[0]
+  game.roll(start, false, other)
+  s.favorites.push(other.id)
+  game.roll(start, true, other)
+  assert.equal(s.owned[other.id], 2)
+  assert.equal(s.equipped, common.id)
+  assert.equal(s.stock.equipped, 0)
+  assert.deepEqual(game.results, [])
+  s.settings.skip = 0
+  game.roll(start, false, common)
+  assert.equal(s.stock.equipped, 1)
+  assert.equal(s.stock.equippedLocked, false)
+  assert.equal(s.stock.locks[common.id], 1)
+  const restored = await decode(await encode(s), start)
+  assert.equal(restored.equipped, common.id)
+  assert.equal(restored.stock.equipped, 1)
+})
 test('class sorting includes every title and keeps Good Old Days in table order', () => {
   assert.deepEqual(new Set(byClass), new Set(collection))
   const filtered = byClass.filter((t) => t.r.bucket === 'goodOldDays')

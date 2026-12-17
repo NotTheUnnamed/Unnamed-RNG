@@ -151,7 +151,7 @@ export class Mixer {
     this.active = true
     this.ambient()
   }
-  play(id, name, start = beats[name]?.[0] || 0, restart = false) {
+  play(id, name, start = beats[name]?.[0] || 0) {
     const a = this.channels[id]
     if (!this.active || !name || document.hidden || !a.volume) {
       a.pause()
@@ -164,37 +164,33 @@ export class Mixer {
       a.src = track(name)
     }
     a.loop = id === 'menu' || id === 'music' || (id === 'reveal' && name === 'polarr')
-    if (changed || restart || !a.loop || id === 'reveal') a.currentTime = start
+    if (changed || !a.loop || id === 'reveal') a.currentTime = start
     if (a.paused || changed)
       a.play().catch((error) => {
         if (error.name !== 'AbortError') console.warn('Playback failed', name, error.name)
       })
     return id
   }
-  ambient(restart = false) {
+  ambient() {
     const [id, name] = this.inMenu
       ? ['menu', this.eventMusic || 'mainEvent3']
-      : ['music', this.rolled || this.equipped]
+      : ['music', this.equipped]
     this.channels[this.inMenu ? 'music' : 'menu'].pause()
-    this.play(id, this.busy ? null : name, undefined, restart && id === 'music')
-  }
-  playRolled(name) {
-    this.rolled = name
-    this.ambient(true)
+    this.play(id, this.busy ? null : name)
   }
   finish(name, channel) {
-    if (name && channel) {
-      // Keep the element playing so the song carries on at the same position.
+    // Auto Roll can equip a newer title while a reveal is still open.
+    if (channel && name === this.equipped) {
       const playing = this.channels[channel]
       this.channels[channel] = this.channels.music
       this.channels.music = playing
+      this.setVolume(channel)
       this.setVolume('music')
     }
     this.channels.scene.pause()
     this.channels.reveal.pause()
     this.busy = false
-    if (name) this.rolled = name
-    this.ambient(!!name && !channel)
+    this.ambient()
   }
   pause() {
     for (const a of Object.values(this.channels)) a.pause()

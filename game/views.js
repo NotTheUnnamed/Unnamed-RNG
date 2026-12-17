@@ -671,8 +671,8 @@ export function settingsView(s) {
         '</div><p class="muted">Press R to roll, A to toggle Auto Roll and Esc to go back.</p>'
       : '') +
     (cat === 'Gameplay'
-      ? '<p class="muted">Discarding affects future duplicates. First discoveries and favorites stay safe.</p>' +
-        btn('tiers', 'Discard by tier')
+      ? '<p class="muted">Each roll equips its title and plays its song. Skipping keeps your current title and music. Only first discoveries and favorites go to storage when skipped.</p>' +
+        btn('tiers', 'Skip by tier')
       : '') +
     (cat === 'Data / Save'
       ? '<p>Progress saves automatically on this device. Export a file before changing browsers or clearing site data.</p><div class="actions">' +
