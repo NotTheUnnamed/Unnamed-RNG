@@ -1,4 +1,4 @@
-import { brews } from './catalog.js'
+import { brews, supporterId } from './catalog.js'
 import { luckTiers, speedTiers } from './content.js'
 import { tier } from './engine.js'
 import { esc, icon, num, shortTime } from './views.js'
@@ -18,6 +18,11 @@ let expanded = false,
   lastKey
 const exiting = new Map()
 const cards = new Map()
+const supporterBuff = {
+  name: 'Supporter',
+  bonus: '1.3× final luck',
+  detail: 'Multiplies your luck after all other boosts.',
+}
 const images = {
   basicPotion: 'Basic',
   decentPotion: 'Decent',
@@ -50,11 +55,11 @@ function describe(button) {
   if (!b) return hide()
   hovered = button
   button.setAttribute('aria-describedby', tip.id)
-  tip.className = id === 'collector' ? 'collector' : p.type
+  tip.className = id === supporterId ? 'supporter' : id === 'collector' ? 'collector' : p.type
   tip.hidden = false
-  if (id === 'collector') {
+  if (id === 'collector' || id === supporterId) {
     tip.innerHTML = `<b>${esc(b.name)}</b><strong>${b.bonus}</strong>
-      <small>${current.paused ? 'Paused · ' : ''}Permanent achievement bonus</small>`
+      <small>${current.paused ? 'Paused · ' : ''}${b.detail}</small>`
   } else tip.innerHTML = `<b>${p.name}</b><strong>+${num(p.effectPercent)}% ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</strong>
     <small>${current.paused ? 'Paused · ' : ''}${
       b.uses
@@ -69,7 +74,11 @@ function makeCard(id) {
   const p = brews.get(id)
   const card = document.createElement('button')
   card.dataset.id = id
-  if (id === 'collector') {
+  if (id === supporterId) {
+    card.dataset.do = 'title'
+    card.className = 'buffIcon supporter'
+    card.innerHTML = '<b aria-hidden="true">S</b><small></small>'
+  } else if (id === 'collector') {
     card.dataset.do = 'collector'
     card.className = 'buffIcon collector'
     card.innerHTML = icon('trophy') + '<small></small>'
@@ -96,8 +105,8 @@ function layout(animate) {
   const next = visible.map((id) => {
     const card = cards.get(id) || makeCard(id)
     const buff = effects[id]
-    if (id === 'collector') {
-      card.dataset.achievement = buff.name
+    if (id === 'collector') card.dataset.achievement = buff.name
+    if (id === 'collector' || id === supporterId) {
       card.setAttribute('aria-label', buff.name + ' · ' + buff.bonus + (current.paused ? ' · Paused' : ''))
     }
     card.lastChild.textContent = current.paused ? 'Ⅱ' : buff.uses ? '×' + num(buff.uses) : ''
@@ -161,19 +170,20 @@ more.onclick = () => {
 }
 window.addEventListener('resize', position)
 dock.addEventListener('scroll', position)
-export function showBuffs(s, visible) {
+export function showBuffs(s, visible, supporter) {
   current = s
   dock.hidden = !visible
   if (!visible) hide()
   const best = luckTiers.find((t) => s.achievements.includes(t.name))
   const speed = tier(s, speedTiers)
-  const key = s.paused + ':' + best?.name + ':' + speed + JSON.stringify(s.effects)
+  const key = s.paused + ':' + supporter + ':' + best?.name + ':' + speed + JSON.stringify(s.effects)
   if (key === lastKey) return
   lastKey = key
   effects = s.effects
   if (best) {
     const bonus = '+' + best.value + '% Luck' + (speed ? ' · +' + speed + '% Roll speed' : '')
-    effects = { collector: { name: best.name, bonus }, ...effects }
+    effects = { collector: { name: best.name, bonus, detail: 'Permanent achievement bonus' }, ...effects }
   }
+  if (supporter) effects = { [supporterId]: supporterBuff, ...effects }
   refresh()
 }

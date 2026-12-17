@@ -2,7 +2,7 @@ import * as v from './views.js'
 import { $, btn, icon, num, prefs, esc } from './views.js'
 import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCenter, supporterId } from './catalog.js'
 import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
-import { modifiers, triggersScene } from './engine.js'
+import { triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
 import { archiveProgressKey } from './archive.js'
 import { xpFor, levelOf, passId, bundleLevel, pendingChoice } from './pass.js'
@@ -563,7 +563,7 @@ function render() {
     cost = xpFor(level + 1) - bar
   const xp = s.pass.xp - bar,
     pct = (xp / cost) * 100
-  showBuffs(s, tab !== 'menu')
+  showBuffs(s, tab !== 'menu', m.supporter)
   if (tab === 'menu') {
     set('#playLabel', s.rolls ? 'Continue' : 'Play')
     set('#seasonLabel', 'Season ' + roman(n))
@@ -576,7 +576,7 @@ function render() {
         '</b><small>' +
         icon('clover') +
         ' ' +
-        ((100 + m.luck) / 100).toLocaleString('en-US') +
+        num(m.multiplier) +
         '× luck · ' +
         m.delay +
         ' ms</small>',
@@ -714,7 +714,7 @@ function receive({ data }) {
   if (replacedSave || data.kind === 'copyEquip' || (old?.equipped !== s.equipped && !data.changed))
     stageMode = 'equipment'
   else if (old && data.changed && old.history[0]?.roll !== s.history[0]?.roll) stageMode = 'roll'
-  m = modifiers(s, data.adminLuck)
+  m = data.modifiers
   if (data.reply) {
     operatorReplies.get(data.replyId)?.(data.reply)
     operatorReplies.delete(data.replyId)

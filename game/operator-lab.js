@@ -144,7 +144,7 @@ export class OperatorLab {
       s.seasonedGift = true
     }
     s.owned[t.id] = (s.owned[t.id] || 0) + count
-    const record = { roll: s.rolls, luck: 1 + this.game.m.luck / 100, time: s.clock }
+    const record = { roll: s.rolls, luck: this.game.m.multiplier, time: s.clock }
     s.discoveries[t.id] ??= record
     if (this.game.onCopy) for (let i = 0; i < count; i++) this.game.onCopy(t.id, record)
     this.game.inventory(t.r, count)
@@ -207,7 +207,7 @@ export class OperatorLab {
           ' rolls · ' +
           count.toLocaleString() +
           ' copies · ' +
-          (1 + e.m.luck / 100).toLocaleString() +
+            e.m.multiplier.toLocaleString() +
           '× luck'
         )
       }

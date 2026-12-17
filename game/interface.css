@@ -330,12 +330,35 @@ input[type='range']::-moz-range-thumb {
   background: #334d77;
   border-color: var(--frost);
 }
+.supporter {
+  --stat: #ffd369;
+}
+#buffDock button.supporter {
+  border-color: var(--stat);
+  background: radial-gradient(ellipse at bottom, #97540d, #422406 62%, #241407);
+  box-shadow: inset 0 0 0 2px #321a04, inset 0 0 0 3px #ffc94977, 0 0 9px #ffa91f30;
+}
+#buffDock button.supporter:is(:hover, :focus-visible) {
+  border-color: #fff5c2;
+  box-shadow: inset 0 0 12px #ffb51c77, 0 0 12px #ffb51c77;
+}
+#buffDock .supporter b {
+  font: 900 clamp(1.4rem, 2.25vw, 2rem)/1 Cinzel, serif;
+  color: var(--stat);
+  background: linear-gradient(#fffad5 12%, #ffdf71 46%, #f7ad2b 60%, #ffe988 86%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 1px #321500);
+}
 #buffDock img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   pointer-events: none;
   filter: brightness(1.23);
+}
+#buffDock .buffIcon small:empty {
+  display: none;
 }
 #buffDock .buffIcon small:not(:empty) {
   position: absolute;
@@ -349,7 +372,8 @@ input[type='range']::-moz-range-thumb {
   padding: 0.04rem 0.19rem;
 }
 #buffDock.paused img,
-#buffDock.paused .collector i {
+#buffDock.paused .collector i,
+#buffDock.paused .supporter b {
   filter: grayscale(0.86);
   opacity: 0.62;
 }

@@ -85,6 +85,72 @@ test('Discord rewards are unique and protected from rolls, commands and discard'
   validate(s)
 })
 
+test('Supporter multiplies base and stacked luck last, without changing speed or potion tracking', () => {
+  const s = blank(start)
+  const game = new Engine(s)
+  assert.equal(game.m.multiplier, 1)
+  game.setSupporterUntil(start + 10000)
+  assert.equal(game.m.multiplier, 1.3)
+  game.unlock('Achievement God')
+  game.adminLuck = 5
+  s.potions.fortuneSpoid2 = 1
+  game.action({ type: 'use', id: 'fortuneSpoid2', value: 1 })
+  assert.equal(game.m.multiplier, 2.769) // (1 + 0.33 + 0.05 + 0.75) × 1.3
+  assert.equal(game.m.potionLuck, 75)
+  assert.equal(game.m.speed, 15)
+  game.action({ type: 'pause' })
+  assert.equal(game.m.multiplier, 1)
+  game.action({ type: 'pause' })
+  assert.equal(game.m.multiplier, 2.769)
+  game.setSupporterUntil(0)
+  assert.equal(game.m.multiplier, 2.13)
+  assert.equal(game.m.speed, 15)
+})
+
+test('fractional Supporter luck is exact in normal and gated odds and recorded per roll', () => {
+  const s = blank(start)
+  const copies = []
+  const game = new Engine(s, (_, copy) => copies.push(copy))
+  game.unlock('Achievement God')
+  game.setSupporterUntil(start + 10000)
+  const first = game.table.cuts[0]
+  const scaled = BigInt(first.first) * first.den + first.rem
+  assert.equal(scaled * BigInt(first.r.odds * 1000), (1729n * first.den) << 32n)
+  assert.ok(game.table.specials.length)
+  for (const gate of game.table.specials) {
+    assert.equal(gate.hit, 1729)
+    assert.equal(gate.base, gate.r.odds * 1000)
+  }
+  game.roll(start, false)
+  assert.equal(copies[0].luck, 1.729)
+  assert.equal(s.history[0].luck, 1.729)
+  assert.equal(s.discoveries[s.history[0].id].luck, 1.729)
+  assert.equal(new Engine(s).m.multiplier, 1.33)
+})
+
+test('Supporter expires on the correct background roll and leaves paused potions intact', () => {
+  const s = blank(start)
+  s.auto = s.unlocked = true
+  const luck = []
+  const game = new Engine(s, (_, copy) => luck.push(copy.luck))
+  game.setSupporterUntil(start + 1010)
+  game.action({ type: 'play' })
+  game.action({ type: 'visibility', value: true })
+  game.advance(start + 1600)
+  assert.deepEqual(luck, [1.3, 1.3, 1, 1])
+  assert.equal(game.m.supporter, false)
+
+  game.action({ type: 'menu' })
+  s.effects.luckyPotion = { end: s.clock + 250, uses: 0 }
+  game.setSupporterUntil(s.clock + 500)
+  game.action({ type: 'pause' })
+  game.advance(s.clock + 1000)
+  assert.equal(game.m.supporter, false)
+  game.action({ type: 'pause' })
+  assert.equal(game.m.multiplier, 1.5)
+  assert.equal(s.effects.luckyPotion.end, s.clock + 250)
+})
+
 test('the status endpoint uses verified Discord IDs independently of display names and admin access', async (t) => {
   const env = process.env
   process.env = {

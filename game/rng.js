@@ -49,6 +49,11 @@ function below(first, cut, next, digits) {
 export function compile(bonus = 0, eventKey = '') {
   const active = eventKey.split('|'),
     cuts = []
+  // Fractional bonuses need the same integer scale on both sides of each
+  // probability, including the separate gated draws.
+  const scale = Number.isInteger(bonus) ? 1 : 10
+  const hits = (r) => Math.round(chance(r, bonus) * scale)
+  const outcomes = (r) => Math.round(r.odds * 100) * scale
   let num = 1n,
     den = 1n,
     fallback = null,
@@ -56,17 +61,17 @@ export function compile(bonus = 0, eventKey = '') {
   for (const r of normal) {
     if (!playable(r, active)) continue
     rarest ??= r
-    const hit = chance(r, bonus)
+    const hit = hits(r)
     if (!hit) continue
     if (!fallback || r.rank < fallback.rank) fallback = r
-    const base = BigInt(Math.round(r.odds * 100))
+    const base = BigInt(outcomes(r))
     num *= base - BigInt(hit)
     den *= base
     const scaled = (den - num) << 32n
     cuts.push({ r, first: Number(scaled / den), rem: scaled % den, den })
   }
   const specials = gated
-    .map((r) => ({ r, hit: chance(r, bonus), base: 100 * r.odds }))
+    .map((r) => ({ r, hit: hits(r), base: outcomes(r) }))
     .filter((x) => x.hit)
   return { cuts, specials, fallback: fallback || rarest }
 }

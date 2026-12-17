@@ -27,8 +27,8 @@ const single = new Map(
   achievements.map((a) => [a.rarityBucket || a.requiredRarityClass || a.requiredEventBucket, a.name]),
 )
 export const tier = (s, defs) => defs.find((x) => s.achievements.includes(x.name))?.value || 0
-export function modifiers(s, adminLuck = 0) {
-  const m = { luck: 0, speed: 0, potionLuck: 0, descendent: false }
+export function modifiers(s, adminLuck = 0, supporter = false) {
+  const m = { luck: 0, speed: 0, potionLuck: 0, descendent: false, supporter }
   if (!s.paused) {
     m.luck = tier(s, luckTiers) + adminLuck
     m.speed = tier(s, speedTiers)
@@ -39,6 +39,11 @@ export function modifiers(s, adminLuck = 0) {
       if (id === 'descendentPotion') m.descendent = true
     }
   }
+  // Include base luck in the final 13/10 multiplier. Keep tenths of a percent
+  // until the last division so a +33% collector bonus yields exactly 1.729×.
+  const tenths = (100 + m.luck) * (supporter && !s.paused ? 13 : 10)
+  m.luck = (tenths - 1000) / 10
+  m.multiplier = tenths / 1000
   m.delay = Math.max(100, Math.round(500 / (1 + m.speed / 100)))
   return m
 }
@@ -87,6 +92,7 @@ export class Engine {
     this.playing = false
     this.hidden = false
     this.sceneLocked = false
+    this.supporterUntil = 0
     this.drops = []
     this.calendar = calendar(s.clock)
     this.end = seasonAt(s.clock).end
@@ -145,14 +151,19 @@ export class Engine {
           this.unlock(a.name)
     }
   }
+  setSupporterUntil(until) {
+    this.supporterUntil = until
+    this.refresh()
+  }
   refresh() {
-    const m = modifiers(this.s, this.adminLuck)
+    const m = modifiers(this.s, this.adminLuck, this.s.clock < this.supporterUntil)
     if (!this.table || this.m.luck !== m.luck || this.key !== this.calendar.key) {
       this.key = this.calendar.key
       this.table = compile(m.luck, this.key)
     }
     this.m = m
-    this.expiry = Infinity
+    // A suspended tab can have rolls due on both sides of session expiry.
+    this.expiry = m.supporter ? this.supporterUntil : Infinity
     this.consumed = []
     if (!this.s.paused)
       for (const id in this.s.effects) {
@@ -184,7 +195,8 @@ export class Engine {
       this.refresh()
     }
     if (t >= this.expiry) {
-      for (const id in s.effects) if (s.effects[id].end <= t) this.expire(id)
+      if (!s.paused)
+        for (const id in s.effects) if (s.effects[id].end <= t) this.expire(id)
       this.refresh()
     }
     this.badges()
@@ -212,7 +224,7 @@ export class Engine {
     this.forced = null
     if (markQuestRoll(s.daily, r, auto, m)) this.completeDay()
     const first = !s.discoveries[id],
-      luck = 1 + m.luck / 100
+      luck = m.multiplier
     const skipped = s.discard.includes(r.bucket) || r.rank < s.settings.skip
     const saved = !skipped || first || s.favorites.includes(id)
     if (first) s.discoveries[id] = { roll: s.rolls, luck, time: t }

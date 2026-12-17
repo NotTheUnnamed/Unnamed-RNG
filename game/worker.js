@@ -18,10 +18,8 @@ let game,
   stopped = false
 
 // The copy persists with its original timestamp, but a save is never proof of membership.
-let supporterUntil = 0
-const hasAccess = () => Date.now() < supporterUntil
 function playerState(s) {
-  if (!s.owned[supporterId] || hasAccess()) return s
+  if (!s.owned[supporterId] || game.m.supporter) return s
   const withoutTitle = (map) => {
     const copy = { ...map }
     delete copy[supporterId]
@@ -148,7 +146,8 @@ async function loadProgress(msg, now) {
   }
   next.playing = game.playing
   next.hidden = game.hidden
-  if (hasAccess() && !restored.owned[supporterId]) {
+  next.setSupporterUntil(game.supporterUntil)
+  if (next.m.supporter && !restored.owned[supporterId]) {
     const { awardDiscordTitle } = await import('./operator-lab.js')
     awardDiscordTitle(next, supporter)
   }
@@ -218,7 +217,8 @@ async function step(msg) {
   if (type === 'time') offset = msg.offset
   const now = Math.max(game.s.clock, clock())
   const previous = game.s.rolls,
-    completed = game.s.completions
+    completed = game.s.completions,
+    wasSupporter = game.m.supporter
   while (!game.advance(now)) {
     await commit()
     await yieldTask()
@@ -248,12 +248,13 @@ async function step(msg) {
     const { OperatorSession, awardDiscordTitle } = await import('./operator-lab.js')
     operator ??= new OperatorSession()
     const { command, session } = msg.value
-    if (command === 'logout' || command === 'account') supporterUntil = 0
+    if (command === 'logout' || command === 'account') game.setSupporterUntil(0)
     try {
       const account = command === 'logout' ? null : await verifiedDiscord(session)
       if (command === 'account') {
-        if (account.supporter && account.expiresIn > 0) supporterUntil = Date.now() + account.expiresIn
-        for (const group of [account.owner && creator, hasAccess() && supporter]) {
+        if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
+          game.setSupporterUntil(clock() + account.expiresIn)
+        for (const group of [account.owner && creator, game.m.supporter && supporter]) {
           if (!group) continue
           const t = awardDiscordTitle(game, group)
           if (t && game.s.settings.cinema && !game.hidden) {
@@ -267,7 +268,7 @@ async function step(msg) {
     } catch (error) {
       reply = { error: true, text: error.message }
     }
-  } else if (msg.id === supporterId && !hasAccess()) game.note('Sign in with a supporter account.')
+  } else if (msg.id === supporterId && !game.m.supporter) game.note('Sign in with a supporter account.')
   else if (type === 'craft') await craft(msg.id)
   else if (['copyEquip', 'copyLock', 'copyDiscard'].includes(type)) await alterCopy(msg)
   else if (!['equip', 'remove'].includes(type)) drop = game.action(msg)
@@ -276,6 +277,7 @@ async function step(msg) {
   const changed = previous !== s.rolls
   const important =
     (type !== 'tick' && type !== 'stockQuery') ||
+    wasSupporter !== game.m.supporter ||
     changed ||
     game.notes.length ||
     s.announcement ||
@@ -285,7 +287,7 @@ async function step(msg) {
     await commit({ backup: type === 'backup' })
   if (type === 'backup') game.note('Backup saved on this device')
   if (type === 'export') postMessage({ file: await store.export() })
-  if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value, hasAccess()), query: msg.id })
+  if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value, game.m.supporter), query: msg.id })
   if (s.completions > completed && !game.hidden && s.settings.cinema && type !== 'import' && type !== 'restore') {
     game.results.push({ id: passId, first: true, roll: s.rolls })
     game.sceneLocked = true
@@ -294,7 +296,7 @@ async function step(msg) {
     postMessage({
       state: playerState(s),
       drop,
-      adminLuck: game.adminLuck,
+      modifiers: game.m,
       reply,
       replyId: msg.id,
       kind: msg.type,

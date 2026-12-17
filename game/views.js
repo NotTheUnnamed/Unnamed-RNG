@@ -224,7 +224,7 @@ export function titleDetails(t, s, cal) {
     n = s.owned[id] || 0,
     f = s.favorites.includes(id)
   const note = r.discord
-    ? r.creator ? 'Awarded when the creator signs in with Discord.' : 'Sign in with a supporter Discord account to unlock this title and its theme, Petrichor.'
+    ? r.creator ? 'Awarded when the creator signs in with Discord.' : 'Supporters unlock this title and its theme, Petrichor. While signed in, you get 1.3× final luck with any title equipped.'
     : r.pass
     ? 'Claim level 200 in any season.'
     : r.descended
@@ -249,7 +249,7 @@ export function titleDetails(t, s, cal) {
     '<p>' +
     num(n) +
     ' owned' +
-    (d && !r.discord ? ' · First found on roll ' + num(d.roll) + ' at ' + d.luck.toFixed(2) + '× luck' : '') +
+    (d && !r.discord ? ' · First found on roll ' + num(d.roll) + ' at ' + num(d.luck) + '× luck' : '') +
     '</p>' +
     '<div class="actions">' +
     (n
@@ -532,7 +532,7 @@ export function statCard(a, s) {
         '<small>#' +
         num(a.roll) +
         ' · ' +
-        a.luck.toFixed(2) +
+        num(a.luck) +
         '×' +
         (a.saved ? '' : ' · Discarded') +
         '</small>',
