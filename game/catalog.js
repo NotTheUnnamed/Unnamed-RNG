@@ -47,6 +47,10 @@ for (const r of [...rarities, seasoned]) {
   groups.set(r.id, r)
 }
 export const collection = [...titles.values()]
+// The source table keeps its class order within each named bucket.
+export const byClass = Object.keys(buckets).flatMap((key) =>
+  collection.filter((t) => t.r.bucket === key),
+)
 export const art = (r) =>
   r.pass ? 'art/seasoned.webp' : r.image ? 'art/cards/' + r.image + '.webp' : 'art/blackridge.svg'
 export const item = (name) => 'art/items/' + name + '.webp'

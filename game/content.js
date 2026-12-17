@@ -221,9 +221,12 @@ export const luckTiers = [
 ]
 
 export const speedTiers = [
-  {"name":"Achievement Enthusiast","value":100},
-  {"name":"Nice...","value":69},
-  {"name":"Achievement God","value":33}
+  {"name":"Achievement Enthusiast","value":30},
+  {"name":"Nice...","value":25},
+  {"name":"Ultimate Collector","value":20},
+  {"name":"Achievement God","value":15},
+  {"name":"Achievement Addict","value":10},
+  {"name":"Achievement Hoarder","value":5}
 ]
 
 export const spawns = [

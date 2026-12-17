@@ -1,5 +1,4 @@
-// Compatibility verifier for the two-step v1 prompt. Its only privilege is
-// access to a separate in-memory simulation. These hashes are public in v1.
+// Local, two-step compatibility prompt. It grants no server permissions.
 const hashes = {
   code: new Uint8Array([
     139, 162, 24, 82, 93, 41, 228, 251, 10, 236, 122, 182, 206, 9, 216, 84, 201, 163, 175, 42, 70, 72,

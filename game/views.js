@@ -1,5 +1,6 @@
 import {
   collection,
+  byClass,
   titles,
   groups,
   art,
@@ -10,6 +11,7 @@ import {
   buckets,
 } from './catalog.js'
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
+import { badges, gradeOf, prizes, badgeTotals, badgeProgress } from './rewards.js'
 import { ingredients, tier } from './engine.js'
 import { byEvent, date, remaining, roman, countdown } from './calendar.js'
 import { levelOf, xpFor, reward } from './pass.js'
@@ -71,6 +73,8 @@ export const prefs = {
   potions: 'Inventory',
   stats: 'Overview',
   category: 'General',
+  achievement: '',
+  badgeSearch: '',
 }
 const option = (arr, current) =>
   arr.map((v) => '<option ' + (v === current ? 'selected' : '') + '>' + esc(v) + '</option>').join('')
@@ -137,7 +141,7 @@ export function titleView(header) {
     option(['All tiers', ...Object.values(buckets)], prefs.rarity) +
     '</select>' +
     '<select id="sort" aria-label="Sort">' +
-    option(['Rarity ↑', 'Rarity ↓', 'Name', 'Quantity', 'Newest'], prefs.sort) +
+    option(['Rarity ↑', 'Rarity ↓', 'Name', 'Class', 'Quantity', 'Newest'], prefs.sort) +
     '</select>' +
     btn('layout', icon(prefs.list ? 'border-all' : 'list') + '<span class="sr">Switch layout</span>') +
     '</div>' +
@@ -146,7 +150,7 @@ export function titleView(header) {
 }
 export function filtered(s, cal) {
   const q = prefs.search.toLowerCase().trim()
-  const arr = titleItems.filter((t) => {
+  const arr = (prefs.sort === 'Class' ? byClass : titleItems).filter((t) => {
     const { id, name, r } = t
     if (q && !(name + ' ' + r.type + ' ' + r.id + ' ' + (r.event || '')).toLowerCase().includes(q))
       return false
@@ -255,9 +259,14 @@ export function titleDetails(t, s, cal) {
 }
 export function potionView() {
   return (
-    head('Potions', btn('pause', '', '', 'pause')) +
+    head(
+      'Potions',
+      '<div class="actions">' +
+        btn('crate', icon('box-open') + ' <span id="crateCount"></span>', '', 'crateButton') +
+        btn('pause', '', '', 'pause') +
+        '</div>',
+    ) +
     tabs(['Inventory', 'Crafting', 'Legacy bundles'], prefs.potions, 'potions') +
-    '<div id="activeBuffs" class="muted"></div>' +
     listBox
   )
 }
@@ -276,7 +285,9 @@ export function payout(items) {
     Object.entries(items)
       .map(
         ([id, n]) =>
-          '<span><img alt="" src="' +
+          '<span class="' +
+          gradeOf[id] +
+          '"><img alt="" src="' +
           item(brews.get(id).image) +
           '">' +
           num(n) +
@@ -311,7 +322,11 @@ export function potionCard(p, s) {
   return (
     '<article class="tile brew ' +
     p.type +
-    '"><img alt="" loading="lazy" src="' +
+    ' ' +
+    gradeOf[p.id] +
+    '"><small class="grade">' +
+    gradeOf[p.id] +
+    '</small><img alt="" loading="lazy" src="' +
     item(p.image) +
     '"><b>' +
     p.name +
@@ -336,15 +351,13 @@ export function potionInfo(s, id, craft) {
     n = s.potions[id] || 0
   const cost = ingredients(s, p)
   return (
-    '<div class="row"><img class="bottle" alt="" src="' +
-    item(p.image) +
-    '"><div><h3>' +
-    effect(p) +
-    '</h3><p>' +
-    num(n) +
-    ' owned</p><small>' +
-    (p.eventExclusive || 'Same potion extends its duration. Different effects add together.') +
-    '</small></div></div>' +
+    `<div class="brewInfo ${gradeOf[id]} ${p.type}">
+      <div class="brewArt"><img class="bottle" alt="" src="${item(p.image)}"><small class="grade">${gradeOf[id]}</small></div>
+      <dl><div><dt>${icon(p.type === 'luck' ? 'clover' : 'bolt')} ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</dt><dd>+${num(p.effectPercent)}%</dd></div>
+      <div><dt>${icon('clock')} Duration</dt><dd>${p.consumeOnRoll ? (p.consumeUses || 1) + (p.consumeUses > 1 ? ' rolls' : ' roll') : shortTime(p.durationSeconds * 1000)}</dd></div>
+      <div><dt>${icon('box-archive')} Owned</dt><dd>${num(n)}</dd></div></dl></div>
+      <small class="brewNote">${p.eventExclusive ? p.eventExclusive + ' · ' : ''}${p.consumeOnRoll ? 'Extra bottles add more rolls.' : 'Extra bottles extend the duration.'} Different effects stack.</small>
+      <div class="separator">${craft ? 'Ingredients' : 'Use potions'}</div>` +
     (craft
       ? '<small>Locked copies and the equipped copy are protected.</small>' +
         cost
@@ -368,7 +381,7 @@ export function potionInfo(s, id, craft) {
           'gold',
           cost.some((c) => c.have < c.n),
         )
-      : '<div class="actions"><input aria-label="Quantity" type="number" id="amount" value="1" min="1" max="' +
+      : '<div class="actions potionActions"><input aria-label="Quantity" type="number" id="amount" value="1" min="1" max="' +
         n +
         '">' +
         btn('drink', 'Use potion', id, 'gold', !n) +
@@ -386,7 +399,11 @@ export function passDetails(s, level) {
         classification +
         '</h3>'
       : '') +
-    (a.pack ? '<h3>' + a.pack.name + ' + bonus</h3>' : '') +
+    '<div class="separator ' +
+    a.grade +
+    '">' +
+    a.grade +
+    ' reward</div>' +
     payout(a.items) +
     btn(
       'claim',
@@ -405,7 +422,7 @@ export function seasonHistory(s) {
   return (
     '<p>' +
     num(s.completions) +
-    ' completed seasons</p><p class="muted">Earn 1 XP per roll, 10 extra for a new title and 100 every 1,000 rolls. Overflow continues after level 200. Unclaimed rewards arrive automatically when the season ends.</p>' +
+    ' completed seasons</p><p class="muted">Earn 1 XP per roll, 10 extra for a new title and 100 every 1,000 rolls. The first level costs 300 XP. Each level costs 290 more until level 200. Overflow costs 58,300 XP per level. Unclaimed rewards arrive automatically when the season ends.</p>' +
     s.archive
       .map(
         (a) =>
@@ -426,7 +443,18 @@ export function statView() {
   return (
     head('Statistics') +
     tabs(['Overview', 'History', 'Achievements'], prefs.stats, 'stats') +
-    (prefs.stats === 'Overview' ? '<div id="metrics" class="scroll"></div>' : listBox)
+    (prefs.stats === 'Overview'
+      ? '<div id="metrics" class="scroll"></div>'
+      : prefs.stats === 'Achievements'
+        ? '<section class="badgeBoard"><aside id="badgeDetail"></aside><div class="badgeShelf">' +
+          '<label class="stockSearch">' +
+          icon('magnifying-glass') +
+          '<input type="search" id="badgeSearch" aria-label="Search achievements" placeholder="Search achievements" value="' +
+          esc(prefs.badgeSearch) +
+          '"></label>' +
+          listBox +
+          '</div></section>'
+        : listBox)
   )
 }
 export const historyLine = (h) => {
@@ -441,7 +469,46 @@ export const historyLine = (h) => {
     '</small></div>'
   )
 }
-export const statList = (s) => (prefs.stats === 'History' ? s.history : [...achievements, ...collectors])
+let totals
+function goalText(a) {
+  if (a.count) return num(a.count) + (collectors.includes(a) ? ' achievements' : ' rolls')
+  if (a.timeCount != null)
+    return a.timeCount ? shortTime(a.timeCount * 1000) + ' played' : 'Start playing'
+  if (a.inventoryCount) return a.inventoryCount + ' vault items'
+  return (
+    a.requiredTitle ||
+    buckets[a.requiredEventBucket || a.rarityBucket] ||
+    (a.minEventTitleCount
+      ? a.minEventTitleCount + ' event items'
+      : a.minDistinctEventBuckets + ' event collections')
+  )
+}
+export function statList(s) {
+  if (prefs.stats === 'History') return s.history
+  totals = badgeTotals(s)
+  const q = prefs.badgeSearch.trim().toLowerCase()
+  const results = badges.filter((a) => (a.name + ' ' + goalText(a)).toLowerCase().includes(q))
+  if (!results.some((a) => a.name === prefs.achievement)) {
+    prefs.achievement = (
+      results.find((a) => s.achievements.includes(a.name) && !s.claimedBadges.includes(a.name)) ||
+      results[0]
+    )?.name
+  }
+  return results
+}
+export function badgeDetail(s) {
+  const a = badges.find((a) => a.name === prefs.achievement)
+  if (!a) return '<p class="muted">No matching achievements.</p>'
+  const done = s.achievements.includes(a.name)
+  const claimed = s.claimedBadges.includes(a.name)
+  const { items, luck, speed } = prizes.get(a.name)
+  return `<div class="badgeHero">${icon(done ? 'trophy' : 'lock')}
+    <h3>${esc(a.name)}</h3><small>${esc(goalText(a))}</small></div>
+    <div class="separator">Rewards</div>
+    ${payout(items)}
+    ${luck ? '<div class="permanent">Collector tier · automatic<b>+' + luck + '% luck' + (speed ? ' · +' + speed + '% speed' : '') + '</b><small>Only your highest tier applies.</small></div>' : ''}
+    ${btn('badgeClaim', claimed ? 'Claimed' : done ? 'Claim reward' : a.unobtainable ? 'Retired' : 'Locked', a.name, 'gold', claimed || !done)}`
+}
 export function statCard(a, s) {
   if (a.id)
     return btn(
@@ -458,27 +525,19 @@ export function statCard(a, s) {
       'historyRow',
     )
   const done = s.achievements.includes(a.name)
-  const goal = a.count
-    ? num(a.count) + (collectors.includes(a) ? ' achievements' : ' rolls')
-    : a.timeCount
-      ? shortTime(a.timeCount * 1000) + ' played'
-      : a.inventoryCount
-        ? a.inventoryCount + ' vault items'
-        : a.requiredTitle ||
-          buckets[a.requiredEventBucket || a.rarityBucket] ||
-          (a.minEventTitleCount
-            ? a.minEventTitleCount + ' event items'
-            : a.minDistinctEventBuckets + ' event collections')
-  return (
-    '<div class="tile badge ' +
-    (done ? 'ok' : '') +
-    '">' +
-    icon(done ? 'trophy' : 'lock') +
-    '<div><b>' +
-    esc(a.name) +
-    '</b><br><small>' +
-    esc(goal) +
-    '</small></div></div>'
+  const claimed = s.claimedBadges.includes(a.name)
+  const [value, goal] = badgeProgress(a, s, totals)
+  const count = Math.min(goal, value)
+  const detail = a.timeCount != null ? shortTime(count * 1000) : num(count)
+  const selected = prefs.achievement === a.name
+  return btn(
+    'badgeSelect',
+    `<span class="badgeText"><b>${esc(a.name)}</b><small>${esc(goalText(a))}</small></span>
+    <span class="badgeState">${done ? (claimed ? 'Claimed' : 'Claim') : a.unobtainable ? 'Retired' : detail + ' / ' + (a.timeCount != null ? shortTime(goal * 1000) : num(goal))}
+    ${icon(claimed ? 'check' : done ? 'gift' : 'lock')}</span>
+    ${progress(done ? 100 : goal ? (count / goal) * 100 : 0)}`,
+    a.name,
+    'badgeRow ' + (selected ? 'selected ' : '') + (claimed ? 'taken' : done ? 'ready' : ''),
   )
 }
 export function metrics(s) {
