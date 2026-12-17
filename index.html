@@ -54,7 +54,7 @@
             </p>
             <label class="boot-check"><input type="checkbox" id="bootReduced" /> Reduce motion</label>
             <div class="boot-actions">
-              <button id="loadStart" class="gold">
+              <button id="loadStart" class="gold" disabled>
                 <i class="fa-solid fa-play" aria-hidden="true"></i> Start loading
               </button>
             </div>
@@ -216,6 +216,7 @@
           return
         }
         await import('./game/app.js')
+        document.querySelector('#loadStart').disabled = false
       }
       start().catch((e) => {
         document.querySelector('#warning').hidden = true

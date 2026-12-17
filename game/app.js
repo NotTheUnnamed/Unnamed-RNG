@@ -1277,6 +1277,7 @@ async function start() {
   showTip()
   const tipsTimer = setInterval(showTip, 3500)
   try {
+    const intro = introChoice()
     if (navigator.locks)
       await new Promise((resolve, reject) => {
         navigator.locks
@@ -1313,7 +1314,6 @@ async function start() {
       }
       worker.postMessage({ type: 'init', legacy, hidden: document.hidden, offset })
     })
-    const intro = introChoice()
     ready
       .then(() => {
         if (!$('#bootReduced').dataset.changed) $('#bootReduced').checked = s.settings.reduced
