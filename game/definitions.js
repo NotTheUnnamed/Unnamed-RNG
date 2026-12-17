@@ -29,7 +29,6 @@ export const rarities = [
   {"id":"abysBgImg","type":"Abyssal Shade [1 in 3,500]","odds":3500,"bucket":"under10k","titles":["Abyssal Shade"],"image":"abys","music":"abys"},
   {"id":"darBgImg","type":"Darkened Sky [1 in 4,200]","odds":4200,"bucket":"under10k","titles":["Darkened Sky"],"image":"dar","music":"dar"},
   {"id":"twiligBgImg","type":"Twisted Light [1 in 5,000]","odds":5000,"bucket":"under10k","titles":["Twisted Light"],"image":"twilig","music":"twilig"},
-  {"id":"lubjubBgImg","type":"LubbyJubby's Cherry Grove [1 in 5,666]","odds":5666,"bucket":"under10k","titles":["LubJub"],"image":"lubjub","music":"lubjub"},
   {"id":"ethpulBgImg","type":"Ethereal Pulse [1 in 6,000]","odds":6000,"bucket":"under10k","titles":["Ethereal Pulse"],"image":"ethpul","music":"ethpul"},
   {"id":"eniBgImg","type":"Enigmatic Dream [1 in 7,500]","odds":7500,"bucket":"under10k","titles":["Enigmatic Dream"],"image":"eni","music":"eni"},
   {"id":"gingerBgImg","type":"Ginger [1 in 1,144,141]","odds":1144141,"bucket":"transcendent","titles":["Orange puffy creature"],"image":"ginger","music":"ginger"},

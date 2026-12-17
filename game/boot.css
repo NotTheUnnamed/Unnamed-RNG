@@ -152,9 +152,12 @@ body.boot .footer-tools {
   font-size: 0.86rem;
   color: #c6d4ed;
 }
-.boot.skip-intro .load-sequence,
-.boot.skip-intro .intro {
+#loading:has(#bootReduced:checked) :is(.load-sequence, .intro) {
   animation: none;
+}
+#retry {
+  align-self: center;
+  margin-top: 1rem;
 }
 .boot-error .boot-meter {
   opacity: 0.65;

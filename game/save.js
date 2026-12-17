@@ -1,9 +1,9 @@
 import { defaults, validSetting, presets } from './preferences.js'
 import { aliases } from './content.js'
-import { groups, titles, collection, brews, packs } from './catalog.js'
+import { groups, titles, collection, brews, packs, removedTitle } from './catalog.js'
 import { seasonAt } from './calendar.js'
 import { prizes } from './rewards.js'
-import { passId, levelOf, legacyLevel, upgradePass, newPass } from './pass.js'
+import { passId, bundleLevel, levelOf, legacyLevel, upgradePass, newPass } from './pass.js'
 import { startDay, utcDay, validDaily } from './quests.js'
 import { validateStockMeta } from './stock.js'
 
@@ -49,18 +49,22 @@ export function blank(now) {
     effects: {},
     paused: 0,
     bundles: [],
+    bundleChoices: {},
     auto: false,
     unlocked: false,
     goodbye: false,
     achievements: [],
     claimedBadges: [],
     crates: 0,
+    halloweenCrates: 0,
+    devCrates: 0,
     buckets: [],
     discard: [],
     history: [],
     daily: startDay(utcDay(now)),
     best: null,
     completions: 0,
+    seasonedGift: false,
     pass: newPass(seasonAt(now).number),
     archive: [],
     announcement: '',
@@ -81,17 +85,20 @@ const parsed = (x) => {
   }
 }
 const names = new Map()
-for (const t of collection) if (!t.r.pass && !names.has(t.name)) names.set(t.name, t)
+const retiredBadge = 'Cherry Grove Champion'
+const retiredCopy = (name, rarity) =>
+  name === 'LubJub' || rarity === 'lubjubBgImg' || name === "LubbyJubby's Cherry Grove [1 in 5,666]"
+for (const t of collection) if (!t.r.pass && !t.r.creator && !names.has(t.name)) names.set(t.name, t)
 
 function lookup(row) {
   const title = String(row?.title ?? row ?? '').trim()
   const raw = row?.rarityClass
   const r = groups.get(Object.hasOwn(aliases, raw) ? aliases[raw] : raw)
-  if (r?.pass) return
+  if (r?.pass || r?.creator) return
   return r
     ? r.entries.find((t) => t.name === title) ||
         (r.type === title || r.entries.length === 1 ? r.entries[0] : undefined)
-    : names.get(title) || collection.find((t) => !t.r.pass && t.r.type === title)
+    : names.get(title) || collection.find((t) => !t.r.pass && !t.r.creator && t.r.type === title)
 }
 export function migrate(data, now) {
   if (!record(data)) throw Error('Invalid save file')
@@ -102,7 +109,7 @@ export function migrate(data, now) {
   s.rolls = Math.max(count(d.rollCount), count(d.rollCount1))
   s.playMs = count(d.playTime) * 1000
   if (Object.keys(d).length) s.daily = startDay(utcDay(now), (s.rolls ^ s.playMs) >>> 0)
-  s.achievements = [...new Set(strings(d.unlockedAchievements))]
+  s.achievements = [...new Set(strings(d.unlockedAchievements))].filter((n) => n !== retiredBadge)
   s.buckets = [...new Set(strings(d.rolledRarityBuckets))]
   s.discard = strings(d.toggledRarities)
   s.goodbye = d.goodbyeSpoidStashClaimed === true
@@ -128,6 +135,7 @@ export function migrate(data, now) {
     if (!row) continue
     const t = lookup(row)
     if (!t) {
+      if (retiredCopy(row.title ?? row, row.rarityClass)) continue
       s.legacy.push({
         name: String(row.title ?? row),
         rarity: String(row.rarityClass || ''),
@@ -189,6 +197,32 @@ export function migrate(data, now) {
 function requireValid(ok) {
   if (!ok) throw Error('Save validation failed. Your current progress is unchanged.')
 }
+// Remove the retired title before validating references against the live catalog.
+function migrateRetiredTitle(s) {
+  delete s.owned[removedTitle]
+  delete s.discoveries[removedTitle]
+  delete s.stock?.heads?.[removedTitle]
+  delete s.stock?.locks?.[removedTitle]
+  s.favorites = s.favorites.filter((id) => id !== removedTitle)
+  s.achievements = s.achievements.filter((name) => name !== retiredBadge)
+  if (Array.isArray(s.claimedBadges)) s.claimedBadges = s.claimedBadges.filter((name) => name !== retiredBadge)
+  if (Array.isArray(s.history)) s.history = s.history.filter((h) => h?.id !== removedTitle)
+  if (Array.isArray(s.legacy)) s.legacy = s.legacy.filter((l) => !retiredCopy(l?.name, l?.rarity))
+  if (s.equipped === removedTitle) {
+    s.equipped = null
+    if (s.stock) {
+      s.stock.equipped = null
+      s.stock.equippedLocked = false
+    }
+  }
+  if (s.best === removedTitle) {
+    s.best = null
+    for (const id of Object.keys(s.discoveries)) {
+      const r = titles.get(id)?.r
+      if (r && !r.pass && (!s.best || r.rank > titles.get(s.best).r.rank)) s.best = id
+    }
+  }
+}
 export function validate(s) {
   requireValid(record(s) && s.version === 2 && record(s.pass) && record(s.settings))
   for (const key of ['clock', 'rolls', 'playMs', 'next', 'paused', 'completions'])
@@ -200,6 +234,7 @@ export function validate(s) {
       Array.isArray(s[k]) && strings(s[k]).length === s[k].length && new Set(s[k]).size === s[k].length,
     )
   for (const k of ['owned', 'discoveries', 'potions', 'effects']) requireValid(record(s[k]))
+  migrateRetiredTitle(s)
   for (const [id, n] of Object.entries(s.owned))
     requireValid(titles.has(id) && nat(n) && s.discoveries[id])
   for (const [id, v] of Object.entries(s.discoveries))
@@ -217,9 +252,13 @@ export function validate(s) {
   s.daily ??= startDay(utcDay(s.clock))
   requireValid(validDaily(s.daily, s.clock))
   s.crates ??= Number(s.daily.complete)
+  s.halloweenCrates ??= 0
+  s.devCrates ??= 0
   s.claimedBadges ??= []
   requireValid(
     nat(s.crates) &&
+      nat(s.halloweenCrates) &&
+      nat(s.devCrates) &&
       Array.isArray(s.claimedBadges) &&
       new Set(s.claimedBadges).size === s.claimedBadges.length &&
       s.claimedBadges.every((name) => prizes.has(name)),
@@ -238,9 +277,12 @@ export function validate(s) {
   requireValid(
     s.bundles.every((k) => packs.has(k)) && s.completions <= p.number && (!s.auto || s.unlocked),
   )
+  s.seasonedGift ??= false
+  const hasSeasoned = Boolean(s.completions || s.seasonedGift)
   requireValid(
-    (s.owned[passId] || 0) === (s.completions ? 1 : 0) &&
-      !s.discoveries[passId] === !s.completions &&
+    typeof s.seasonedGift === 'boolean' &&
+      (s.owned[passId] || 0) === Number(hasSeasoned) &&
+      Boolean(s.discoveries[passId]) === hasSeasoned &&
       (p.claimed < 200 || s.completions),
   )
   requireValid(
@@ -259,6 +301,19 @@ export function validate(s) {
     Array.isArray(s.history) &&
       s.history.length <= 80 &&
       s.history.every((h) => titles.has(h?.id) && nat(h.roll) && Number.isFinite(h.luck)),
+  )
+  if (s.bundleChoices === undefined) {
+    s.bundleChoices = {}
+    for (const a of s.archive) if (a.level >= bundleLevel) s.bundleChoices[a.number] = null
+    if (p.claimed >= bundleLevel) s.bundleChoices[p.number] = null
+  }
+  requireValid(
+    record(s.bundleChoices) &&
+      Object.entries(s.bundleChoices).every(([season, id]) =>
+        /^[1-9]\d*$/.test(season) &&
+        (Number(season) < p.number || (Number(season) === p.number && p.claimed >= bundleLevel)) &&
+        (id === null || packs.has(id)),
+      ),
   )
   requireValid(
     Array.isArray(s.legacy) &&

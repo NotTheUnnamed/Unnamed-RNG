@@ -1,8 +1,9 @@
 import { titles, brews, art, item } from './catalog.js'
 import { roman, season, date } from './calendar.js'
 import { DAY, quests, questReward } from './quests.js'
-import { levelOf, passId, reward } from './pass.js'
+import { bundleLevel, levelOf, passId, reward } from './pass.js'
 import { esc, btn, icon, num, tabs, label, available, payout, progress } from './views.js'
+import { titleType } from './typography.js'
 
 export const copyPrefs = { search: '', scope: 'All', locked: false, sort: 'Rarity' }
 export function titleNav(current) {
@@ -24,7 +25,7 @@ export function stockView() {
     '<input type="search" id="stockSearch" aria-label="Search stored titles" placeholder="Search titles" value="' +
     esc(copyPrefs.search) +
     '"></label><select id="stockSort" aria-label="Sort stored titles">' +
-    ['Rarity', 'Class', 'Name']
+    ['Rarity', 'Recent', 'Name']
       .map((n) => '<option' + (n === copyPrefs.sort ? ' selected' : '') + '>' + n + '</option>')
       .join('') +
     '</select><button data-do="copyFilter" aria-pressed="' +
@@ -62,7 +63,7 @@ export function copyTiles(rows, state, active) {
         '<span class="copyBadges">' +
         (row.locked ? icon('lock') + '<span class="sr">Locked</span>' : '') +
         (eq ? icon('check') + '<span class="sr">Equipped</span>' : '') +
-        '</span><b>' +
+        '</span><b class="aura-type" style="' + titleType(t) + '">' +
         esc(t.name) +
         '</b><small>' +
         (row.roll === null ? esc(t.r.name) : '#' + num(row.roll)) +
@@ -83,7 +84,7 @@ export function copyDetail(copy, s, cal) {
   return (
     '<div class="copyPoster"><img alt="" src="' +
     art(t.r) +
-    '"><h3>' +
+    '"><h3 class="aura-type" style="' + titleType(t) + '">' +
     esc(t.name) +
     '</h3></div>' +
     '<div class="copyFacts"><div>' +
@@ -104,7 +105,7 @@ export function copyDetail(copy, s, cal) {
     btn('copyEquip', icon(on ? 'check' : 'wand-sparkles') + (on ? ' Unequip' : ' Equip'), '', 'gold') +
     btn('copyLock', icon(copy.locked ? 'lock-open' : 'lock') + (copy.locked ? ' Unlock' : ' Lock')) +
     btn('replay', icon('film') + ' Replay', copy.id) +
-    (copy.id === passId || copy.locked || on
+    (copy.id === passId || t.r.creator || copy.locked || on
       ? ''
       : btn('copyDiscard', icon('trash') + ' Discard', '', 'danger')) +
     '</div>'
@@ -137,6 +138,7 @@ export function passView(s) {
     '<div class="rewardTrack"><div class="trackTools between"><div class="actions">' +
     btn('jump', 'My level', 'current') +
     btn('jump', 'Level 200', 200) +
+    btn('jump', icon('gift') + ' ' + bundleLevel, bundleLevel) +
     btn('archive', icon('clock-rotate-left') + '<span class="sr">Season archive</span>') +
     '</div>' +
     '<div class="actions">' +
@@ -163,7 +165,7 @@ export function railCard(s, level) {
         '" alt=""><strong>' +
         (award.exclusive ? '' : '×' + n) +
         '</strong></span><b>' +
-        (award.exclusive ? 'Seasoned' : brew.name) +
+        (award.exclusive ? 'Seasoned' : award.bundle ? '+ 1 bundle choice' : brew.name) +
         '</b><span class="grade">' +
         award.grade +
         '</span><small>' +
@@ -185,7 +187,7 @@ export function railCard(s, level) {
 export function questsView() {
   return '<h2 class="workspaceHeading">Daily quests</h2><section class="questBoard" id="questBoard"></section>'
 }
-export function questBoard(s, selected) {
+export function questBoard(s, selected, cal) {
   const q = s.daily,
     day = new Date(q.day * DAY),
     end = (q.day + 1) * DAY,
@@ -268,13 +270,13 @@ export function questBoard(s, selected) {
     ) +
     '</div><small class="muted">Every 7 days adds 10% to the reward multiplier.</small>' +
     '</aside><div class="questBonus between"><div>' +
-    icon('box-open') +
-    '<span><b>Daily bonus · 1 Potion Crate</b><small>' +
+    icon(cal.halloween ? 'ghost' : 'box-open') +
+    '<span><b>Daily bonus · 1 ' + (cal.halloween ? 'Halloween' : 'Potion') + ' Crate</b><small>' +
     (q.complete
       ? 'Added to your inventory'
       : q.slots.filter((slot) => slot.reward).length + ' of 4 quests complete') +
     '</small></span></div>' +
-    btn('crate', 'Crates · ' + num(s.crates), '', 'crateButton') +
+    btn('crate', 'Crates · ' + num(s.crates + s.halloweenCrates + s.devCrates), '', 'crateButton') +
     '</div>'
   )
 }

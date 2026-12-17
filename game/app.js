@@ -1,20 +1,24 @@
 import * as v from './views.js'
 import { $, btn, icon, num, prefs, esc } from './views.js'
-import { titles, groups, brews, packs, art, item, buckets } from './catalog.js'
+import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCenter } from './catalog.js'
 import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
-import { modifiers } from './engine.js'
+import { modifiers, triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
-import { xpFor, levelOf, passId } from './pass.js'
+import { xpFor, levelOf, passId, bundleLevel, pendingChoice } from './pass.js'
 import { WindowList, RewardRail } from './virtual.js'
 import * as boards from './workspaces.js'
 import { Sky, Cinema, Mixer } from './cinema.js'
 import { profile, updateCreator, portrait, freezeDecoration } from './profile.js'
 import { song } from './music.js'
+import { integer } from './rng.js'
 import { defaults } from './preferences.js'
 import { syncControl, setupControls } from './controls.js'
 import { showBuffs } from './buffs.js'
 import { crateInfo, spinCrate } from './crates.js'
 import { preload } from './preload.js'
+import { titleType } from './typography.js'
+import { crateTypes } from './rewards.js'
+import { acceptDiscordReturn, discordSession, discordLogin, discordLogout } from './discord.js'
 
 const sky = new Sky($('#dust')),
   audio = new Mixer(),
@@ -40,7 +44,10 @@ let uiTimer,
   release,
   dialogKey = '',
   lastClock = 0,
-  tipIndex = 0
+  tipIndex = 0,
+  stageMode = 'equipment'
+let discordAccount
+const discordReturnError = acceptDiscordReturn()
 let titleTab = 'Storage',
   questSelection = 0,
   copyRows = [],
@@ -53,7 +60,7 @@ const showingStock = () => tab === 'titles' && titleTab === 'Storage'
 const now = () => Math.max(lastClock, Date.now() + offset)
 const tips = [
   'Favorite titles to protect them from crafting.',
-  'Claim each legacy bundle one last time in Potions.',
+  'Claim pass level 500 to choose a legacy bundle in Potions.',
   'Reach level 200 to unlock Seasoned permanently.',
 ]
 const set = (sel, text) => {
@@ -67,6 +74,7 @@ const html = (sel, text) => {
   }
 }
 const send = (type, id, value) => worker?.postMessage({ type, id, value })
+cinema.onPlayback = (active) => send('scene', null, active)
 function toast(text) {
   clearTimeout(toastTimer)
   set('#toast', text)
@@ -112,9 +120,16 @@ dialog.addEventListener(
 $('#by img').onerror = (e) => {
   if (e.target.src.startsWith('https://')) e.target.src = item('unnamed_pfp')
 }
+for (const popup of [dialog, $('#terminalHelp')]) {
+  popup.addEventListener('click', (e) => {
+    if (e.target !== popup) return
+    const { left, right, top, bottom } = popup.getBoundingClientRect()
+    if (e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom) popup.close()
+  })
+}
 dialog.onclose = () => {
   dialogKey = ''
-  cinema.blocked = tab !== 'roll'
+  cinema.blocked = false
   cinema.next()
   if (s?.announcement) announce()
 }
@@ -157,7 +172,6 @@ function fail(message) {
   document.body.classList.add('boot', 'boot-error')
   $('#warning').hidden = true
   $('#loadSequence').hidden = false
-  $('#reduceIntro').hidden = true
   $('#stream').hidden = true
   $('#retry').hidden = false
   $('#retry').onclick = () => location.reload()
@@ -203,6 +217,10 @@ function backdrop(key) {
     const pair = [$('#wall'), $('#echo')]
     backIndex = 1 - backIndex
     pair[backIndex].style.backgroundImage = 'url("' + picture.src + '")'
+    // CSS position percentages align the same point on the image and viewport.
+    // Move that point to the viewport center, including when cover crops the sides.
+    const center = posterCenter(key) * 100
+    pair[backIndex].style.backgroundPositionX = 'calc(' + center + '% + ' + (50 - center) + 'vw)'
     pair[backIndex].classList.add('lit')
     pair[1 - backIndex].classList.remove('lit')
   }
@@ -223,8 +241,7 @@ function apply(results = []) {
     halloween: 'pumpkinhollow',
     christmas: 'norsta',
   }[event?.id]
-  const latest = titles.get(s.history[0]?.id)?.r
-  const visible = eq || (!s.auto && o.backgroundArt ? latest : null)
+  const visible = eq
   const base =
     tab === 'pass' || tab === 'quests'
       ? 'celestialchorus'
@@ -233,11 +250,14 @@ function apply(results = []) {
         : tab === 'stats'
           ? 'epic'
           : 'rare'
+  const animateArt = !o.safe && !o.reduced && o.quality && !matchMedia('(prefers-reduced-motion: reduce)').matches
   backdrop(
     tab === 'roll' && visible
-      ? art(visible)
+      ? animateArt ? animatedArt(visible) : art(visible)
       : tab === 'menu'
         ? 'art/menu-nebula.webp'
+        : tab === 'roll'
+          ? 'art/menu-nebula.webp'
         : 'art/cards/' + (theme || base) + '.webp',
   )
   document.body.classList.toggle('equipped', !!visible && tab === 'roll')
@@ -256,12 +276,15 @@ function apply(results = []) {
     mute.setAttribute('aria-label', mute.title)
     lastSettings = key
   }
+  // The loading song stays in control while the saved equipment arrives.
+  if (!loader.hidden) return
   // Start any reveal before updating the soundtrack so its opening cue plays first.
   if (o.cinema) {
     for (const h of results) {
       const t = titles.get(h.id)
-      if (!t.r.pass && (t.r.rank < o.threshold || (o.onlyNew && !h.first))) continue
-      if (t.r.pass && tab === 'pass') cinema.blocked = false
+      if (!triggersScene(t.r, h.first, o)) continue
+      if (dialog.open) dialog.close()
+      cinema.blocked = false
       cinema.enqueue(t, !t.r.pass)
     }
   }
@@ -274,20 +297,20 @@ function apply(results = []) {
     christmas: 'legacy-commonChristmas',
     halloween: 'mainEvent3',
   }[event?.id]
-  const music = song(eq)
+  const music = song(eq, cinema.fools)
   const inMenu = !playing && !eq
   if (
     audio.trackVolume !== o.music ||
     audio.menuVolume !== o.menu ||
     audio.inMenu !== inMenu ||
-    audio.eventMusic !== menuMusic ||
+    audio.menuMusic !== menuMusic ||
     audio.equipped !== music ||
     audio.muted !== !o.volume
   ) {
     audio.trackVolume = o.music
     audio.menuVolume = o.menu
     audio.inMenu = inMenu
-    audio.eventMusic = menuMusic
+    audio.menuMusic = menuMusic
     audio.equipped = music
     audio.muted = !o.volume
     audio.ambient()
@@ -355,7 +378,7 @@ function go(next) {
   page.hidden = ['menu', 'roll'].includes(tab)
   for (const el of document.querySelectorAll('#nav button'))
     el.setAttribute('aria-pressed', el.dataset.id === tab)
-  cinema.blocked = tab !== 'roll' || dialog.open
+  cinema.blocked = dialog.open
   cinema.next()
   page.replaceChildren()
   if (!page.hidden) {
@@ -376,7 +399,7 @@ function go(next) {
       view = new WindowList($('.scroll'), (i) =>
         ({
           titles: () => v.titleCard(rows[i], s, cal),
-          potions: () => v.potionCard(rows[i], s),
+          potions: () => v.potionCard(rows[i], s, cal),
           stats: () => v.statCard(rows[i], s),
         })[tab](),
       )
@@ -396,6 +419,7 @@ function go(next) {
       }
       $('#stockSort').onchange = (e) => {
         boards.copyPrefs.sort = e.target.value
+        $('#copyList').scrollTop = 0
         requestCopies()
       }
     } else if (tab === 'titles')
@@ -429,7 +453,7 @@ function refreshList(reset = false) {
     if (prefs.stats === 'Achievements') html('#badgeDetail', v.badgeDetail(s))
   } else {
     const level = levelOf(s.pass.xp)
-    view.set(Math.max(200, level + 25), reset ? Math.max(0, level - 1) : undefined)
+    view.set(Math.max(bundleLevel, level + 25), reset ? Math.max(0, level - 1) : undefined)
     return
   }
   view.set(rows.length, w, h, reset ? 0 : undefined)
@@ -477,7 +501,7 @@ function renderQuests() {
   const button = board.contains(document.activeElement) ? document.activeElement : null
   const focus = button?.dataset.do
   const id = button?.dataset.id
-  html('#questBoard', boards.questBoard(s, questSelection))
+  html('#questBoard', boards.questBoard(s, questSelection, cal))
   if (focus && !button.isConnected)
     [...board.querySelectorAll('button')]
       .find((b) => b.dataset.do === focus && b.dataset.id === id)
@@ -526,19 +550,23 @@ function render() {
         v.progress(pct) +
         (level > s.pass.claimed ? '<small>' + num(level - s.pass.claimed) + ' to claim</small>' : ''),
     )
-    const h = s.history[0],
-      t = h && titles.get(h.id)
-    if (h && $('#stage').dataset.roll !== String(h.roll)) {
-      $('#stage').dataset.roll = h.roll
+    const h = s.history[0]
+    const shown = stageMode === 'equipment' ? null : h
+    const t = titles.get(shown?.id ?? s.equipped)
+    const stageKey = shown ? String(shown.roll) : 'equipped:' + (s.equipped ?? '')
+    if (t && $('#stage').dataset.roll !== stageKey) {
+      $('#stage').dataset.roll = stageKey
       html(
         '#stage',
-        '<div class="disc"></div><div class="result show" data-tier="' +
+        '<div class="disc"></div><div class="result show' +
+          (shown?.saved === false ? ' discarded' : '') +
+          '" data-tier="' +
           t.r.bucket +
           '" aria-live="' +
           (s.auto ? 'off' : 'polite') +
           '"><div class="kicker">' +
-          (h.first ? 'New discovery' : h.saved ? 'Roll #' + num(h.roll) : 'Duplicate discarded') +
-          '</div><h2>' +
+          (!shown ? 'Equipped' : shown.first ? 'New discovery' : shown.saved ? 'Roll #' + num(shown.roll) : 'Duplicate discarded') +
+        '</div><h2 class="aura-type" style="' + titleType(t) + '">' +
           v.label(t.r, t.name === t.r.type ? t.r.name : t.name) +
           '</h2><div class="odds">' +
           esc(t.r.name) +
@@ -555,7 +583,8 @@ function render() {
         el.getAnimations().forEach((a) => a.cancel())
         el.animate([{ '--wait': '1' }, { '--wait': '0' }], m.delay)
       }
-    } else if (!h) {
+    } else if (!t) {
+      $('#stage').dataset.roll = ''
       html(
         '#stage',
         '<img src="art/emblem.webp" alt="" class="sigil"><h2 class="prompt">Roll your first title</h2><p class="muted">' +
@@ -583,7 +612,7 @@ function render() {
   renderQuests()
   if (tab === 'potions') {
     set('.pause', s.paused ? 'Resume boosts' : 'Pause boosts')
-    set('#crateCount', 'Crates · ' + num(s.crates))
+    set('#crateCount', 'Crates · ' + num(s.crates + s.halloweenCrates + s.devCrates))
   }
   if (tab === 'pass') {
     set('#level', 'Level ' + num(level) + (level > 200 ? ' · Overflow' : ''))
@@ -624,10 +653,13 @@ function receive({ data }) {
   offset = data.offset
   const seasonChanged = old && old.pass.number !== s.pass.number
   const replacedSave = ['import', 'restore'].includes(data.kind)
+  if (replacedSave || data.kind === 'copyEquip' || (old?.equipped !== s.equipped && !data.changed))
+    stageMode = 'equipment'
+  else if (old && data.changed && old.history[0]?.roll !== s.history[0]?.roll) stageMode = 'roll'
   m = modifiers(s, data.adminLuck)
   if (data.reply) {
-    operatorReply?.(data.reply)
-    operatorReply = null
+    operatorReplies.get(data.replyId)?.(data.reply)
+    operatorReplies.delete(data.replyId)
   }
   if (now() >= cal.next) {
     cal = calendar(now())
@@ -642,22 +674,27 @@ function receive({ data }) {
     go(tab)
   }
   apply(document.hidden ? [] : data.results)
+  const autoClick = playing && s.auto && (!document.hidden || s.settings.background)
+  const manualClick = data.kind === 'roll' && !document.hidden
+  if (data.changed && !cinema.current && (autoClick || manualClick)) audio.play('roll', 'click')
   if (
+    !document.hidden &&
     showingStock() &&
-    (data.changed || ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind))
+    (data.changed ||
+      ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind))
   )
     requestCopies(copyCursor?.anchor, copyCursor?.back)
   if (data.notes?.length) toast(data.notes.slice(0, 3).join(' · '))
   if (!document.hidden) {
     if (data.kind === 'openCrate' && dialogKey === 'crate' && dialog.open) {
       if (data.drop) {
-        const spin = spinCrate(data.drop, s.crates)
-        open('crate', 'Potion Crate', '')
+        const crate = crateTypes[data.drop.type]
+        const spin = spinCrate(data.drop, s[crate.key])
+        open('crate', crate.name, '')
         $('#modal > div:last-child').append(spin.reel)
         spin.play()
-      } else open('crate', 'Potion Crates', crateInfo(s.crates))
+      } else showCrates()
     }
-    if (data.changed && tab === 'roll' && !cinema.current) audio.play('roll', 'click')
     if (data.changed && s.settings.notify && s.history[0]?.first && tab !== 'roll')
       toast('Discovered ' + titles.get(s.history[0].id).name)
     if (
@@ -736,6 +773,10 @@ function activate(id, n) {
     send('use', id, n)
   }
 }
+function showCrates(type) {
+  type ||= cal.halloween ? 'Halloween' : 'Potion'
+  open('crate', type + ' Crates', crateInfo(s, cal, type))
+}
 function auto() {
   if (s.unlocked) send('auto')
   else {
@@ -756,6 +797,16 @@ function auto() {
         btn('tab', 'Potions', 'potions'),
     )
   }
+}
+function requestRoll() {
+  if (cinema.current || cinema.queue.size || s.auto) return
+  audio.unlock()
+  if (!playing) {
+    playing = true
+    send('play')
+    if (tab === 'menu') go('roll')
+  }
+  send('roll')
 }
 function importFile() {
   const input = document.createElement('input')
@@ -780,6 +831,8 @@ function importFile() {
   input.click()
 }
 document.addEventListener('click', (e) => {
+  if (terminal?.opened && !cinema.current && !$('#terminalHelp').open &&
+      !e.target.closest('#terminal, #consoleButton, #terminalHelp')) terminal.close()
   const b = e.target.closest('button[data-do]')
   if (!b) return
   const { do: action, id } = b.dataset
@@ -798,6 +851,13 @@ document.addEventListener('click', (e) => {
       break
     case 'terminal':
       toggleTerminal()
+      break
+    case 'discord':
+      if (discordAccount) {
+        signOutDiscord().then(() => toast('Signed out of Discord.'))
+      } else {
+        discordLogin().catch((error) => toast(error.message))
+      }
       break
     case 'focus':
       document.body.classList.toggle('focus')
@@ -943,11 +1003,11 @@ document.addEventListener('click', (e) => {
       send(action, id)
       break
     case 'crate':
-      open('crate', 'Potion Crates', crateInfo(s.crates))
+      showCrates(id)
       break
     case 'openCrate':
       b.disabled = true
-      send('openCrate')
+      send('openCrate', id)
       break
     case 'questSelect':
       questSelection = Number(id)
@@ -986,9 +1046,16 @@ document.addEventListener('click', (e) => {
         $('.categories .selected').scrollIntoView({ block: 'nearest', inline: 'center' })
       if (view) view.jump(0)
       break
+    case 'showBundles':
+      dialog.close()
+      prefs.potions = 'Legacy bundles'
+      go('potions')
+      view.jump(0)
+      break
     case 'pack': {
       const p = packs.get(id),
-        taken = s.bundles.includes(id)
+        season = pendingChoice(s),
+        locked = p.event === 'halloween' && !cal.halloween
       open(
         'bundle',
         p.name,
@@ -998,12 +1065,17 @@ document.addEventListener('click', (e) => {
           p.description +
           '</p>' +
           v.payout(p.items) +
-          btn('bundle', taken ? 'Unobtainable' : 'Claim for free', id, 'gold', taken),
+          '<p>' +
+          (season
+            ? 'This uses your one bundle choice from Season ' + roman(Number(season)) + '.'
+            : 'Claim pass level ' + bundleLevel + ' each season to choose one bundle.') +
+          '</p>' +
+          btn('bundle', v.bundleOffer(p, s, cal), id, 'gold', !season || locked),
       )
       break
     }
     case 'bundle':
-      send(action, id)
+      send(action, id, pendingChoice(s))
       dialog.close()
       break
     case 'potion':
@@ -1059,8 +1131,10 @@ document.addEventListener('click', (e) => {
     case 'import':
       importFile()
       break
-    case 'preset':
     case 'roll':
+      requestRoll()
+      break
+    case 'preset':
     case 'pause':
     case 'backup':
     case 'export':
@@ -1101,6 +1175,11 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (editing) return
+  if (e.code === 'KeyR') {
+    e.preventDefault()
+    requestRoll()
+    return
+  }
   if (e.key === 'Escape') {
     if (document.body.classList.contains('focus')) {
       document.body.classList.remove('focus')
@@ -1114,7 +1193,6 @@ document.addEventListener('keydown', (e) => {
     } else go(playing ? 'roll' : 'menu')
   } else if (tab === 'roll') {
     audio.unlock()
-    if (e.code === 'KeyR') send('roll')
     if (e.code === 'KeyA') auto()
     if (e.code === 'KeyH') document.body.classList.toggle('focus')
   }
@@ -1123,13 +1201,13 @@ document.addEventListener('visibilitychange', () => {
   if (!s) return
   send('visibility', null, document.hidden)
   if (document.hidden) {
-    cinema.clear(true)
-    audio.pause()
+    if (!cinema.current) audio.pause()
     clearTimeout(uiTimer)
   } else {
     audio.ambient()
     sky.apply(s.settings, cal)
     render()
+    if (showingStock()) requestCopies(copyCursor?.anchor, copyCursor?.back)
     refreshList()
     clocks()
     cinema.next()
@@ -1159,14 +1237,9 @@ function introChoice() {
     $('#loadStart').onclick = () => {
       $('#warning').hidden = true
       $('#loadSequence').hidden = false
-      document.body.classList.toggle('skip-intro', reduced.checked)
-      $('#reduceIntro').hidden = reduced.checked
-      $('#reduceIntro').onclick = () => {
-        document.body.classList.add('skip-intro')
-        $('#reduceIntro').hidden = true
-      }
-      if (audio.equipped) audio.unlock()
-      else audio.fadeInMenu()
+      const fools = cal.key.includes('fools')
+      const songs = [...new Set(Array.from(groups.values(), (r) => song(r, fools)).filter(Boolean))]
+      audio.fadeInMenu(songs[integer(songs.length)])
       resolve(reduced.checked)
     }
   })
@@ -1215,7 +1288,6 @@ async function loadAssets() {
     } catch (e) {
       controller.abort()
       progress(0, e.message || 'The asset cache could not be prepared.')
-      $('#reduceIntro').hidden = true
       document.body.classList.add('boot-error')
       const choice = await new Promise((resolve) => {
         retry.hidden = false
@@ -1233,7 +1305,25 @@ async function loadAssets() {
   stream.onclick = null
 }
 
-let terminal, terminalLoading, operatorReply
+let terminal, terminalLoading, operatorRequest = 0
+const operatorReplies = new Map()
+function operator(command, args = []) {
+  return new Promise((resolve) => {
+    const id = ++operatorRequest
+    operatorReplies.set(id, resolve)
+    send('operator', id, { command, args, session: discordSession() })
+  })
+}
+function showDiscordAccount(account) {
+  discordAccount = account
+  terminal?.setAccount(account)
+  set('#discordLabel', account ? 'Discord · ' + account.username + ' · Sign out' : 'Sign in with Discord')
+}
+async function signOutDiscord() {
+  discordLogout()
+  showDiscordAccount(null)
+  await operator('logout')
+}
 async function toggleTerminal() {
   if (terminal?.opened) {
     terminal.close()
@@ -1243,11 +1333,9 @@ async function toggleTerminal() {
     terminalLoading = import('./terminal.js')
       .then(({ Terminal }) => {
         terminal = new Terminal({
-          operator: (command, args) =>
-            new Promise((resolve) => {
-              operatorReply = resolve
-              send('operator', null, { command, args })
-            }),
+          operator,
+          login: discordLogin,
+          logout: signOutDiscord,
           status: () =>
             num(s.rolls) +
             ' rolls · Season ' +
@@ -1260,6 +1348,7 @@ async function toggleTerminal() {
             cinema.enqueue(title)
           },
         })
+        terminal.setAccount(discordAccount)
       })
       .catch((e) => {
         terminalLoading = null
@@ -1325,10 +1414,16 @@ async function start() {
     await loadAssets()
     if (!worker) return
     loader.hidden = true
-    document.body.classList.remove('boot', 'boot-error', 'skip-intro')
+    document.body.classList.remove('boot', 'boot-error')
     go('menu')
     $('[data-do=play]').focus({ preventScroll: true })
     announce()
+    if (discordReturnError) toast(discordReturnError)
+    if (discordSession()) {
+      const result = await operator('account')
+      if (result.account) showDiscordAccount(result.account)
+      else toast(result.text)
+    }
   } catch (e) {
     fail(e.message)
   } finally {

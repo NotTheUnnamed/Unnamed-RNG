@@ -5,6 +5,7 @@ import { decode, validate } from './save.js'
 import { brews } from './catalog.js'
 import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
+import { verifiedDiscord } from './discord.js'
 
 const store = new Store()
 let operator
@@ -47,7 +48,9 @@ self.onmessage = ({ data }) => enqueue(data)
 function schedule() {
   clearTimeout(timer)
   const s = game.s
-  const delay = game.running ? (game.hidden ? 10000 : Math.max(5, s.next - clock())) : 15000
+  // Batch silent background rolls, but send audible rolls as they happen.
+  const batch = game.hidden && (!s.settings.volume || !s.settings.roll)
+  const delay = game.running ? (batch ? 10000 : Math.max(5, s.next - clock())) : 15000
   const until = Math.min(
     game.calendar.next,
     game.end,
@@ -87,6 +90,9 @@ async function loadProgress(msg, now) {
   }
   const current = game.s
   restored.bundles = [...new Set([...restored.bundles, ...current.bundles])]
+  // Restoring a backup must neither reopen spent choices nor lose pending ones.
+  for (const [season, pick] of Object.entries(current.bundleChoices))
+    restored.bundleChoices[season] ??= pick
   restored.goodbye ||= current.goodbye
   restored.claimedBadges = [...new Set([...restored.claimedBadges, ...current.claimedBadges])]
   restored.auto = false
@@ -98,7 +104,8 @@ async function loadProgress(msg, now) {
     restored.pass.claimed = current.pass.claimed
     restored.pass.xp = Math.max(restored.pass.xp, current.pass.xp)
   }
-  if (current.completions) {
+  restored.seasonedGift ||= current.seasonedGift
+  if (current.completions || current.seasonedGift) {
     restored.completions = Math.max(restored.completions, current.completions)
     restored.owned[passId] = 1
     restored.discoveries[passId] ??= current.discoveries[passId]
@@ -190,7 +197,23 @@ async function step(msg) {
       const { OperatorSession } = await import('./operator-lab.js')
       operator = new OperatorSession()
     }
-    reply = await operator.handle(game, msg.value)
+    const { command, session } = msg.value
+    try {
+      const account = command === 'logout' ? null : await verifiedDiscord(session)
+      if (command === 'account') {
+        if (account.owner) {
+          const { awardCreator } = await import('./operator-lab.js')
+          const t = awardCreator(game)
+          if (t && game.s.settings.cinema && !game.hidden) {
+            game.results.push({ id: t.id, first: true, roll: game.s.rolls })
+            game.sceneLocked = true
+          }
+        }
+        reply = { account }
+      } else reply = await operator.handle(game, msg.value, account)
+    } catch (error) {
+      reply = { error: true, text: error.message }
+    }
   } else if (type === 'craft') await craft(msg.id)
   else if (['copyEquip', 'copyLock', 'copyDiscard'].includes(type)) await alterCopy(msg)
   else if (!['equip', 'remove'].includes(type)) drop = game.action(msg)
@@ -209,14 +232,17 @@ async function step(msg) {
   if (type === 'backup') game.note('Backup saved on this device')
   if (type === 'export') postMessage({ file: await store.export() })
   if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value), query: msg.id })
-  if (s.completions > completed && type !== 'import' && type !== 'restore')
+  if (s.completions > completed && !game.hidden && s.settings.cinema && type !== 'import' && type !== 'restore') {
     game.results.push({ id: passId, first: true, roll: s.rolls })
+    game.sceneLocked = true
+  }
   if (important || (game.playing && type !== 'stockQuery'))
     postMessage({
       state: s,
       drop,
       adminLuck: game.adminLuck,
       reply,
+      replyId: msg.id,
       kind: msg.type,
       offset,
       drops: game.drops,

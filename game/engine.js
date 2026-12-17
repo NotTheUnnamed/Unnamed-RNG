@@ -1,7 +1,7 @@
 import { titles, groups, brews, packs, buckets } from './catalog.js'
 import { luckTiers, speedTiers, achievements, collectors, goodbye, spawns } from './content.js'
 import { calendar, seasonAt } from './calendar.js'
-import { grant, claim, transition } from './pass.js'
+import { grant, claim, transition, pendingChoice, bundleLevel } from './pass.js'
 import { compile, sample, integer } from './rng.js'
 import { validSetting, presets } from './preferences.js'
 import {
@@ -14,13 +14,15 @@ import {
   reconcileDay,
 } from './quests.js'
 import { stockAbility } from './stock.js'
-import { drawCrate, prizes, inVault } from './rewards.js'
+import { crateTypes, drawCrate, prizes, inVault } from './rewards.js'
 
 const milestone = (key) => achievements.filter((a) => a[key] != null).sort((a, b) => a[key] - b[key])
 const rollGoals = milestone('count'),
   timeGoals = milestone('timeCount'),
   vaultGoals = milestone('inventoryCount')
 const eventGoals = achievements.filter((a) => a.minEventTitleCount || a.minDistinctEventBuckets)
+export const triggersScene = (r, first, settings) =>
+  settings.cinema && (r.pass || (r.rank >= settings.threshold && (!settings.onlyNew || first)))
 const single = new Map(
   achievements.map((a) => [a.rarityBucket || a.requiredRarityClass || a.requiredEventBucket, a.name]),
 )
@@ -84,6 +86,7 @@ export class Engine {
     this.results = []
     this.playing = false
     this.hidden = false
+    this.sceneLocked = false
     this.drops = []
     this.calendar = calendar(s.clock)
     this.end = seasonAt(s.clock).end
@@ -191,8 +194,11 @@ export class Engine {
     if (amount && markQuest(this.s.daily, metric, amount)) this.completeDay()
   }
   completeDay() {
-    this.s.crates = Math.min(Number.MAX_SAFE_INTEGER, this.s.crates + 1)
-    this.note('Daily quests complete · +1 Potion Crate')
+    // Online time can finish yesterday's board while crossing midnight.
+    const halloween = calendar(this.s.daily.day * DAY).halloween
+    const key = halloween ? 'halloweenCrates' : 'crates'
+    this.s[key] = Math.min(Number.MAX_SAFE_INTEGER, this.s[key] + 1)
+    this.note('Daily quests complete · +1 ' + (halloween ? 'Halloween' : 'Potion') + ' Crate')
   }
   expire(id) {
     delete this.s.effects[id]
@@ -230,8 +236,10 @@ export class Engine {
     const h = { id, roll: s.rolls, luck, first, saved }
     s.history.unshift(h)
     if (s.history.length > 80) s.history.pop()
-    if (!skipped && (first || (r.rank >= s.settings.threshold && this.results.length < 32)))
+    if (!skipped && !this.hidden && triggersScene(r, first, s.settings)) {
       this.results.push(h)
+      if (this.playing) this.sceneLocked = true
+    }
     s.pass.xp += 1 + (first ? 10 : 0) + (s.rolls % 1000 === 0 ? 100 : 0)
     s.next = t + m.delay + (auto ? 5 : 0)
     let update = false
@@ -246,13 +254,13 @@ export class Engine {
     if (update) this.refresh()
   }
   get running() {
-    return this.playing && this.s.auto && (!this.hidden || this.s.settings.background)
+    return this.playing && !this.sceneLocked && this.s.auto && (!this.hidden || this.s.settings.background)
   }
   advance(now, limit = 25000) {
     const s = this.s
     now = Math.max(now, s.clock)
     if (this.running) {
-      while (s.next <= now) {
+      while (this.running && s.next <= now) {
         if (!limit--) return false
         this.move(Math.max(s.clock, s.next))
         this.roll(s.clock, true)
@@ -290,8 +298,12 @@ export class Engine {
         this.hidden = !!value
         if (this.running) s.next = Math.max(s.next, t)
         break
+      case 'scene':
+        this.sceneLocked = !!value
+        if (!value) s.next = Math.max(t, s.next)
+        break
       case 'roll':
-        if (this.playing && !s.auto && t >= s.next) this.roll(t, false)
+        if (this.playing && !this.sceneLocked && !s.auto && t >= s.next) this.roll(t, false)
         break
       case 'unlock':
         if (!s.unlocked && s.rolls >= 1000 && s.potions.speedPotion && s.potions.luckyPotion) {
@@ -308,11 +320,15 @@ export class Engine {
         }
         break
       case 'openCrate': {
-        if (!s.crates) break
-        const drop = drawCrate()
-        s.crates--
+        const type = id || 'Potion'
+        if (!Object.hasOwn(crateTypes, type)) break
+        const { key, pool, seasonal } = crateTypes[type]
+        if (seasonal && !this.calendar.halloween) break
+        if (!s[key]) break
+        const drop = drawCrate(undefined, pool)
+        s[key]--
         grant(s, { [drop.id]: drop.quantity })
-        return drop
+        return { ...drop, type }
       }
       case 'badgeClaim':
         if (this.unlocked.has(id) && prizes.has(id) && !s.claimedBadges.includes(id)) {
@@ -341,17 +357,25 @@ export class Engine {
         break
       case 'claim':
         if (id === s.pass.number) {
+          const before = s.pass.claimed
           const n = claim(s, value)
+          if (before < bundleLevel && s.pass.claimed >= bundleLevel)
+            this.note('Choose one bundle in Potions → Legacy bundles')
           if (n) this.note(n + ' pass reward' + (n === 1 ? '' : 's') + ' collected')
         }
         break
-      case 'bundle':
-        if (packs.has(id) && !s.bundles.includes(id)) {
-          grant(s, packs.get(id).items)
-          s.bundles.push(id)
-          this.note(packs.get(id).name + ' claimed')
+      case 'bundle': {
+        const pack = packs.get(id)
+        if (!pack || !value || value !== pendingChoice(s)) break
+        if (pack.event === 'halloween' && !this.calendar.halloween) {
+          this.note('This bundle is available during Halloween. Your choice is saved.')
+          break
         }
+        grant(s, pack.items)
+        s.bundleChoices[value] = id
+        this.note(pack.name + ' claimed')
         break
+      }
       case 'goodbye':
         if (!s.goodbye) {
           grant(s, goodbye)

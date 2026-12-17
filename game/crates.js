@@ -1,31 +1,46 @@
-import { cratePool, drawCrate } from './rewards.js'
-import { btn, esc, icon, num } from './views.js'
+import { crateTypes, drawCrate } from './rewards.js'
+import { btn, esc, icon, num, tabs } from './views.js'
 import { brews, item } from './catalog.js'
 
-function card(drop, odds = false) {
+function card(drop, odds = false, equal = false) {
   const p = brews.get(drop.id)
   return `<div class="prize ${drop.grade}">
-    <small>${odds ? num(drop.weight / 100) + '%' : drop.grade}</small>
+    <small>${odds ? (equal ? '1 in ' + brews.size : num(drop.weight / 100) + '%') : drop.grade}</small>
     <img src="${item(p.image)}" alt="">
     <b>${esc(p.name)}</b><span>×${drop.quantity}</span></div>`
 }
-export function crateInfo(count) {
-  return `<div class="crateHeader"><span>${icon('box-open')}</span>
-    <div><h3>${num(count)} owned</h3><small>Complete all four daily quests to earn one crate. Each crate contains one random stack.</small></div></div>
-    ${btn('openCrate', icon('gift') + ' Open one', '', 'gold', !count)}
+export function crateInfo(s, cal, type) {
+  const halloween = type === 'Halloween'
+  const dev = type === 'Dev'
+  const { key, pool } = crateTypes[type]
+  const count = s[key]
+  const locked = halloween && !cal.halloween
+  const info = halloween
+    ? 'Earn and open these during Halloween. Unopened crates carry over to next Halloween.'
+    : dev ? 'Each potion has the same chance. Dev Crates are granted by admins.'
+      : 'Complete all four daily quests to earn one crate. During Halloween you earn Halloween Crates instead.'
+  const choices = ['Potion']
+  if (cal.halloween || s.halloweenCrates || halloween) choices.push('Halloween')
+  if (s.devCrates || dev) choices.push('Dev')
+  return `${choices.length > 1 ? tabs(choices, type, 'crate') : ''}
+    <div class="crateHeader"><span>${icon(halloween ? 'ghost' : 'box-open')}</span>
+    <div><h3>${num(count)} owned</h3><small>${info}</small></div></div>
+    ${btn('openCrate', locked ? 'Opens during Halloween' : icon('gift') + ' Open one', type, 'gold', !count || locked)}
     <div class="separator">Drop chances</div>
-    <div class="oddsList">${[...cratePool]
+    <div class="oddsList">${[...pool]
       .reverse()
-      .map((drop) => card(drop, true))
+      .map((drop) => card(drop, true, dev))
       .join('')}</div>`
 }
 export function spinCrate(drop, left) {
   const stop = 31
-  const cards = Array.from({ length: stop + 5 }, (_, i) => card(i === stop ? drop : drawCrate()))
+  const { type } = drop
+  const { pool } = crateTypes[type]
+  const cards = Array.from({ length: stop + 5 }, (_, i) => card(i === stop ? drop : drawCrate(undefined, pool)))
   const reel = document.createElement('div')
   reel.innerHTML = `<div class="reel" aria-hidden="true"><div class="reelStrip">${cards.join('')}</div></div>
     <div class="win ${drop.grade}" role="status">Opening…</div>
-    <div class="actions">${btn('crate', 'View chances')}${btn('openCrate', 'Open another · ' + num(left) + ' left', '', 'gold', true)}</div>`
+    <div class="actions">${btn('crate', 'View chances', type)}${btn('openCrate', 'Open another · ' + num(left) + ' left', type, 'gold', true)}</div>`
   return {
     reel,
     play() {

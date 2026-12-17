@@ -3,6 +3,9 @@ import { seasoned } from './catalog.js'
 import { seasonAt, roman } from './calendar.js'
 
 export const passId = seasoned.entries[0].id
+export const bundleLevel = 500
+export const pendingChoice = (s) =>
+  Object.keys(s.bundleChoices).find((number) => s.bundleChoices[number] === null)
 // 5,831,000 XP is ~24.54 days at 400 ms per roll including milestone XP.
 export const newPass = (number) => ({ number, xp: 0, claimed: 0, curve: 2 })
 const overflowCost = 58300
@@ -33,30 +36,31 @@ function mix(n) {
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
   return (n ^ (n >>> 16)) >>> 0
 }
+function stackSize(level, tier, drop) {
+  // Lucky and Speed gain one bottle per 290 extra XP. Stronger consumables
+  // grow more slowly, and the flat overflow cost keeps the 100-level cycle stable.
+  const cost = xpFor(level) - xpFor(level - 1)
+  const extra = cost - xpFor(1)
+  if (tier === 0) return 5 + Math.floor(extra / 290)
+  if (tier <= 2) {
+    const xpPerStack = tier === 1 ? 7200 : 12000
+    return drop.quantity + Math.floor((extra * drop.quantity) / xpPerStack)
+  }
+  return 1 + Math.floor(cost / (tier === 3 ? 14500 : 29000))
+}
 export function reward(number, level) {
   const pos = level > 200 ? 201 + ((level - 201) % 100) : level
   const seed = mix(mix(number) ^ pos)
   const tier = pos % 100 === 0 ? 4 : pos % 25 === 0 ? 3 : pos % 5 === 0 ? 2 : seed % 2
   const pool = pools[tier]
   const drop = pool[(seed >>> 1) % pool.length]
-  const amount =
-    tier === 4
-      ? pos === 200
-        ? 3
-        : 1 + ((seed >>> 9) % 3)
-      : tier === 3
-        ? pos % 50 === 0
-          ? 2
-          : 1
-        : tier === 0
-          ? 5 + Math.floor(pos / 40)
-          : drop.quantity
   return {
     level,
     grade: drop.grade,
-    items: { [drop.id]: amount },
+    items: { [drop.id]: stackSize(pos, tier, drop) },
     milestone: tier >= 3,
     exclusive: level === 200,
+    bundle: level === bundleLevel,
   }
 }
 export function grant(s, items, times = 1) {
@@ -81,6 +85,8 @@ export function claim(s, through = levelOf(s.pass.xp)) {
   for (let i = start; i <= Math.min(through, start + 99); i++) {
     grant(s, reward(p.number, i).items, 1 + Math.floor((through - i) / 100))
   }
+  // This extra reward is per season, outside the repeating overflow cycle.
+  if (p.claimed < bundleLevel && through >= bundleLevel) s.bundleChoices[p.number] ??= null
   p.claimed = through
   return count
 }

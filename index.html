@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="game/boards.css" />
     <link rel="stylesheet" href="game/boot.css" />
     <link rel="stylesheet" href="game/interface.css" />
+    <link rel="stylesheet" href="game/title-fonts.css" />
   </head>
   <body class="boot">
     <div class="sky" aria-hidden="true">
@@ -76,10 +77,7 @@
               <span id="loadCount"></span>
             </div>
             <p id="tip" class="muted"></p>
-            <div class="boot-actions">
-              <button id="reduceIntro">Skip intro</button>
-              <button id="retry" class="gold" hidden>Retry</button>
-            </div>
+            <button id="retry" class="gold" hidden>Retry</button>
           </div>
           <button id="stream" type="button" hidden>
             Press this to skip loading assets if the loading breaks or you're inpatient.
@@ -104,6 +102,9 @@
               </button>
               <button data-do="tab" data-id="settings">
                 <i class="fa-solid fa-gear"></i><span>Settings</span>
+              </button>
+              <button data-do="discord">
+                <i class="fa-brands fa-discord" aria-hidden="true"></i><span id="discordLabel">Sign in with Discord</span>
               </button>
             </div>
           </div>
@@ -161,6 +162,9 @@
           ><i class="fa-solid fa-terminal" aria-hidden="true"></i> Console</strong
         >
         <span class="terminal-access">Guest</span>
+        <button data-do="discord" aria-label="Discord sign-in" title="Discord sign-in">
+          <i class="fa-brands fa-discord" aria-hidden="true"></i>
+        </button>
         <button data-terminal="help" aria-label="Console help" title="Help">
           <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
         </button>
@@ -205,12 +209,13 @@
     <script type="module">
       async function start() {
         const workers = navigator.serviceWorker
-        // The previous worker serves a cached app that requires the old intro button.
-        if (workers?.controller?.scriptURL === new URL('sw.js', document.baseURI).href) {
+        // Older cached scripts expect intro buttons that are no longer present.
+        const workerURL = new URL('sw.js?boot=4', document.baseURI)
+        if (workers?.controller && workers.controller.scriptURL !== workerURL.href) {
           const changed = new Promise((resolve) =>
             workers.addEventListener('controllerchange', resolve, { once: true }),
           )
-          await workers.register('sw.js?boot=2', { type: 'module', updateViaCache: 'none' })
+          await workers.register(workerURL, { type: 'module', updateViaCache: 'none' })
           await changed
           location.reload()
           return
@@ -221,7 +226,6 @@
       start().catch((e) => {
         document.querySelector('#warning').hidden = true
         document.querySelector('#loadSequence').hidden = false
-        document.querySelector('#reduceIntro').hidden = true
         document.querySelector('#status').textContent = 'Game files could not be loaded. ' + e.message
         const retry = document.querySelector('#retry')
         retry.hidden = false

@@ -1,10 +1,13 @@
-import { art, item, track } from './catalog.js'
+import { art, animatedArt, item, track } from './catalog.js'
 import { motifs } from './motifs.js'
 import { palettes } from './palettes.js'
 import { byEvent } from './calendar.js'
 import { song, beats } from './music.js'
 import { spectacle, specialScene } from './spectacle.js'
+import { artworkColors } from './art-colors.js'
+import { creatorScene, drawEvent, equinoxScene, fractures, geezerParticles, hasEventScene } from './showpieces.js'
 import { esc } from './views.js'
+import { titleType } from './typography.js'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const TAU = 2 * Math.PI
@@ -44,27 +47,20 @@ export function sceneSpec(t, fools = false) {
     (n, floor) => n + Number(odds >= floor),
     1,
   )
-  const duration = sceneDuration(odds)
+  const geezer = r.id === 'geezerBgGif'
+  const duration = geezer ? 9000 : r.creator ? 26000 : sceneDuration(odds)
   const theme = byEvent.get(r.event)
   const motif = motifs[r.id] || {}
-  const aliases = {
-    sand: '#f0cb91',
-    slate: '#94a6c4',
-    emerald: '#17edbb',
-    steel: '#6fa3d4',
-    black: '#485173',
-    navy: '#465fdb',
-    indigo: '#9564ed',
-  }
-  const particles = motif.colors?.map((c) => aliases[c] || c)
-  const [a, b, c, pattern] = palettes[r.id] || [
+  const fallback = palettes[r.id] || [
     rareColors[r.id] || theme?.color || 'hsl(' + (k % 360) + ' 78% 67%)',
     '#937bfa',
     '#fff1c2',
     k % 6,
   ]
+  const [a, b, c] = artworkColors[r.id] ?? fallback
+  const pattern = fallback[3]
   const family = motif.sequence || ''
-  const music = song(r)
+  const music = song(r, fools)
   const intro = fools
     ? 'legacy-suspence'
     : r.id === 'unknownBgImg'
@@ -75,10 +71,10 @@ export function sceneSpec(t, fools = false) {
   const target = seconds * (0.33 + tier * 0.027)
   const entry = Math.max(start, accent - target)
   const hit = accent - entry
-  const reveal = hit >= seconds * 0.3 ? hit / seconds : target / seconds
+  const reveal = geezer ? 7.2 / 9 : r.creator ? .76 : hit >= seconds * 0.3 ? hit / seconds : target / seconds
   const symbol =
     symbols[r.id] ||
-    (family === 'A5Shenvii' || r.event
+    (family === 'A5Shenvii'
       ? 'cutscene_star_event'
       : tier >= 4 || family.startsWith('0') || family === 'A5H'
         ? 'cutscene_star_big'
@@ -99,7 +95,7 @@ export function sceneSpec(t, fools = false) {
     special: specialScene(r.id),
     symbol,
     family,
-    particles: particles || [a, b, c],
+    particles: [a, b, c],
     duration,
     reveal,
   }
@@ -129,7 +125,8 @@ export class Mixer {
     this.o = o
     for (const id in this.channels) this.setVolume(id)
   }
-  fadeInMenu() {
+  fadeInMenu(name) {
+    this.menuMusic = name
     this.inMenu = true
     this.menuGain = 0.015
     this.configure(this.o)
@@ -153,7 +150,7 @@ export class Mixer {
   }
   play(id, name, start = beats[name]?.[0] || 0) {
     const a = this.channels[id]
-    if (!this.active || !name || document.hidden || !a.volume) {
+    if (!this.active || !name || (document.hidden && id !== 'roll') || !a.volume) {
       a.pause()
       return
     }
@@ -173,7 +170,7 @@ export class Mixer {
   }
   ambient() {
     const [id, name] = this.inMenu
-      ? ['menu', this.eventMusic || 'mainEvent3']
+      ? ['menu', this.menuMusic || 'mainEvent3']
       : ['music', this.equipped]
     this.channels[this.inMenu ? 'music' : 'menu'].pause()
     this.play(id, this.busy ? null : name)
@@ -290,6 +287,11 @@ export class Cinema {
   constructor(el, mixer) {
     this.el = el
     this.canvas = el.querySelector('canvas')
+    this.motionArt = document.createElement('img')
+    this.motionArt.className = 'scene-motion'
+    this.motionArt.alt = ''
+    this.motionArt.hidden = true
+    this.canvas.before(this.motionArt)
     this.text = el.querySelector('.credit')
     this.mixer = mixer
     this.queue = new Map()
@@ -317,8 +319,10 @@ export class Cinema {
     const { r } = t
     const s = (this.spec = sceneSpec(t, this.fools))
     this.g = size(this.canvas, this.o)
-    this.poster = new Image()
-    this.poster.src = art(r)
+    const animation = animatedArt(r)
+    this.motionArt.hidden = quiet(this.o) || this.o.safe || r.id === 'geezerBgGif' || animation === art(r)
+    this.motionArt.style.opacity = 0
+    if (!this.motionArt.hidden) this.motionArt.src = animation
     this.icon = new Image()
     this.icon.src = item(s.symbol)
     this.revealed = false
@@ -326,13 +330,15 @@ export class Cinema {
       ? '<img alt="Seasoned · Unnamed’s Pass Exclusive" src="art/seasoned.webp">'
       : '<div class="kicker">' +
         esc(r.name) +
-        '</div><h2>' +
+        '</div><h2 class="aura-type" style="' + titleType(t) + '">' +
         esc(t.name === r.type ? r.name : t.name) +
         '</h2><p>' +
         esc(r.label) +
         '</p>'
     this.text.style.opacity = 0
     this.el.showModal()
+    this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, easing: 'linear' })
+    this.onPlayback?.(true)
     this.mixer.busy = true
     this.mixer.ambient()
     const channel = this.mixer.play('scene', s.cue, s.entry)
@@ -340,8 +346,8 @@ export class Cinema {
     this.text.dataset.theme = r.event || r.bucket
     this.text.style.setProperty('--scene-color', s.a)
     this.start = performance.now()
-    this.duration = quiet(this.o) ? 1650 : s.duration
-    this.timer = setTimeout(() => this.finish(), this.duration + 250)
+    this.duration = quiet(this.o) && r.id !== 'geezerBgGif' ? 1650 : s.duration
+    this.timer = setTimeout(() => this.finish(), this.duration)
     this.last = -1000
     this.frame(this.start)
   }
@@ -352,11 +358,14 @@ export class Cinema {
     const name = keepMusic && this.current.rolled ? this.spec.music : null
     this.current = null
     this.el.close()
+    this.motionArt.hidden = true
+    this.motionArt.removeAttribute('src')
     this.text.replaceChildren()
     this.canvas.width = this.canvas.height = 1
-    this.poster = this.icon = null
+    this.icon = null
     this.mixer.finish(name, this.songChannel)
     this.next()
+    if (!this.current) this.onPlayback?.(false)
   }
   clear(keepMusic = false) {
     this.queue.clear()
@@ -376,8 +385,9 @@ export class Cinema {
     this.animation = requestAnimationFrame(this.frame)
     if (now - this.last < 1000 / (o.fps || 360) - 1) return
     this.last = now
-    const calm = quiet(o),
-      reveal = calm ? 1 : ease((p - s.reveal) * 6),
+    const calm = quiet(o), seconds = elapsed / 1000,
+      geezer = t.r.id === 'geezerBgGif',
+      reveal = calm && !geezer ? 1 : ease((p - s.reveal) * 6),
       fade = calm ? 1 : clamp((1 - p) * 9)
     if ((calm || p >= s.handoff) && !this.revealed) {
       this.revealed = true
@@ -390,8 +400,15 @@ export class Cinema {
       w = this.canvas.width,
       h = this.canvas.height,
       u = Math.min(w, h)
-    g.fillStyle = '#050510'
-    g.fillRect(0, 0, w, h)
+    g.clearRect(0, 0, w, h)
+    if (seconds < 1) return
+    if (!this.motionArt.hidden) this.motionArt.style.opacity = .24 * ease((seconds - 1) * 1.5)
+    if (geezer) {
+      geezerParticles(g, u, w, h, seconds, s.particles, calm ? 0 : o.particles)
+      this.text.style.opacity = reveal * fade
+      this.text.style.transform = 'none'
+      return
+    }
     g.save()
     g.globalAlpha = fade
     g.translate(w / 2, h / 2)
@@ -400,28 +417,28 @@ export class Cinema {
     const zoom = calm ? 1 : 0.85 + 0.2 * ease(p * 2) + 0.08 * reveal - pull
     g.scale(zoom, zoom)
     if (!o.safe && o.shake && !calm) g.translate(Math.sin(p * 88) * 3 * reveal * (1 - reveal), 0)
-    if (this.poster.naturalWidth && !t.r.pass) {
-      // Most legacy cards contain their own typography across the upper third.
-      // Frame the lower portion behind live, accessible title text.
-      const top = t.r.event ? 0.49 : 0.33
-      const ratio = Math.max(w / this.poster.width, h / (this.poster.height * (1 - top))) * 1.2
-      const iw = this.poster.width * ratio,
-        ih = this.poster.height * ratio
-      g.globalAlpha = ((s.special ? 0.065 : 0.14) + 0.35 * reveal) * fade
-      g.drawImage(this.poster, -iw / 2, (-ih * (1 + top)) / 2, iw, ih)
-    }
-    const halo = g.createRadialGradient(0, 0, 0, 0, 0, u * 0.72)
-    halo.addColorStop(0, '#030208')
-    halo.addColorStop(0.52, s.a)
-    halo.addColorStop(1, 'transparent')
-    g.globalAlpha = (0.22 + (!calm && !o.safe && o.flash ? 0.16 * Math.sin(p * Math.PI) : 0)) * fade
-    g.fillStyle = halo
-    g.fillRect(-w, -h, w * 2, h * 2)
+    const equinox = t.r.id === 'equinoxBgImg'
+    const abomination = t.r.id === 'aboBgImg'
+    const event = hasEventScene(t.r.id)
+    const intense = !calm && !o.safe && o.flash
+    const audio = this.mixer.channels.scene
+    // Equinox's opening percussion is about 179 BPM. Use the playing track
+    // as the clock so buffering and playback offsets do not move the visual beat.
+    const trackTime = audio.dataset.name === 'equinox' && !audio.paused
+      ? audio.currentTime
+      : (equinox ? s.entry : 0) + seconds
+    const beat = Math.max(0, (trackTime - .05) / .335)
+    const pulse = calm ? .25 : Math.exp(-5.5 * (beat % 1))
+    if (t.r.creator) creatorScene(g, p, u, seconds, calm)
+    if (event) drawEvent(g, t.r.id, s, p, u, w, h, seconds, calm)
+    if (equinox) equinoxScene(g, u, Math.floor(beat / 2), pulse, intense)
+    if (abomination) fractures(g, u, seconds, s.particles, intense, pulse)
     const q = calm ? 0.65 : p,
       angle = (s.k % 628) / 100
-    if (!s.special && s.tier > 1) constellation(g, t.r, s, q, reveal, u, w, h, fade, calm)
-    if (s.special || s.tier >= 3) spectacle(g, t, s, q, reveal, u, w, h, fade, calm)
-    const layers = s.special ? 0 : s.tier >= 6 ? 3 : s.tier
+    const bespoke = event || equinox || t.r.creator
+    if (!bespoke && !s.special && s.tier > 1) constellation(g, t.r, s, q, reveal, u, w, h, fade, calm)
+    if (!bespoke && (s.special || s.tier >= 3)) spectacle(g, t, s, q, reveal, u, w, h, fade, calm)
+    const layers = s.special || bespoke ? 0 : s.tier >= 6 ? 3 : s.tier
     for (let j = 0; j < layers; j++) {
       g.save()
       g.rotate(angle + j * 0.49 + (j % 2 ? 1 : -1) * q * 1.5)
@@ -451,7 +468,7 @@ export class Cinema {
         if (s.pattern % 2) g.fillRect(x, y, d * 0.7, d * 0.7)
         else sparkle(g, x, y, d)
       }
-      if (!s.special && this.icon.naturalWidth && reveal < 1) {
+      if ((!bespoke && !s.special || t.r.id === 'msfuBgImg') && this.icon.naturalWidth && reveal < 1) {
         const r = u * (0.05 + 0.12 * ease(p * 2.5) + reveal * 0.18)
         g.globalAlpha = 1 - reveal
         g.rotate(t.r.event === 'valentines' ? Math.sin(q * 5) * 0.18 : q * 2)
@@ -466,7 +483,8 @@ export class Cinema {
       g.fillRect(0, h - bar, w, bar)
     }
     this.text.style.opacity = reveal * fade
-    this.text.style.transform = 'scale(' + (0.84 + 0.16 * reveal) + ')'
+    const bob = equinox && !calm ? -pulse * (intense ? 22 : 7) : 0
+    this.text.style.transform = 'translateY(' + bob + 'px) scale(' + (0.84 + 0.16 * reveal) + ')'
     this.text.style.textShadow = '0 2px 10px #000, 0 0 50px ' + s.a
   }
 }

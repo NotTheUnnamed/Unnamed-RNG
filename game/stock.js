@@ -1,9 +1,10 @@
-import { collection, titles, byClass } from './catalog.js'
+import { collection, titles, removedTitle } from './catalog.js'
 import { passId } from './pass.js'
 
 export const BLOCK = 256
 const STRIDE = 25
 const PAGE_BYTES = BLOCK * STRIDE
+const PAGE_SIZE = 72
 const ALIVE = 1
 const LOCKED = 2
 const blockOf = (serial) => Math.floor(serial / BLOCK)
@@ -12,6 +13,10 @@ const isCount = (n) => Number.isSafeInteger(n) && n >= 0
 const order = new Intl.Collator('en')
 const ranked = [...collection].sort((a, b) => b.r.rank - a.r.rank || order.compare(a.name, b.name))
 const named = [...collection].sort((a, b) => order.compare(a.name, b.name))
+const recentFirst = (a, b) =>
+  (b.time ?? -1) - (a.time ?? -1) ||
+  (b.roll ?? -1) - (a.roll ?? -1) ||
+  (a.id === b.id ? b.serial - a.serial : a.id < b.id ? -1 : 1)
 const special = (r) => r.pass || r.gate || r.descended || r.legacy || r.event
 export const stockAbility = (s, id) =>
   (s.owned[id] || 0) - (s.stock?.locks[id] || 0) - Number(s.equipped === id && !s.stock?.equippedLocked)
@@ -73,6 +78,7 @@ export class Stock {
     this.slot = slot
     this.pending = new Map()
     this.changes = new Map()
+    this.recent = new Map()
     this.initial = state.stock === undefined
     this.meta = state.stock ??= { heads: {}, locks: {}, equipped: null, equippedLocked: false }
   }
@@ -144,6 +150,7 @@ export class Stock {
   committed() {
     this.initial = false
     this.slot = undefined
+    for (const { key } of this.changes.values()) this.recent.delete(key[0])
     this.changes.clear()
   }
   async copy(id, serial, page = undefined) {
@@ -171,7 +178,7 @@ export class Stock {
   }
   drop(copy, page) {
     const { id, serial } = copy
-    if (id === passId || copy.locked || (this.state.equipped === id && this.meta.equipped === serial))
+    if (id === passId || titles.get(id).r.creator || copy.locked || (this.state.equipped === id && this.meta.equipped === serial))
       return false
     writeCopy(page.data, serial, null)
     this.changes.set(keyOf(id, blockOf(serial)), page)
@@ -199,12 +206,49 @@ export class Stock {
     return n - left
   }
 
+  // Copies are stored in separate append-only streams per title. Keep just the
+  // closest page per stream so Auto Roll only has to reread changed titles.
+  async recentRows(ids, locked, anchor, back) {
+    const cursor = JSON.stringify([locked, anchor, back])
+    if (cursor !== this.recentCursor) {
+      this.recent.clear()
+      this.recentCursor = cursor
+    }
+    const compare = back ? (a, b) => recentFirst(b, a) : recentFirst
+    const parts = await Promise.all(ids.map(async (id) => {
+      if (this.recent.has(id)) return this.recent.get(id)
+      const rows = []
+      const head = blockOf(this.meta.heads[id] - 1)
+      for await (const [block, data] of this.store.scanStock(id, head, 'prev')) {
+        let pastAnchor = false
+        for (let i = BLOCK - 1; i >= 0; i--) {
+          const row = readCopy(data, id, block * BLOCK + i)
+          if (!row) continue
+          if (anchor && compare(row, anchor) <= 0) {
+            if (back && row.time !== null && row.time < anchor.time) pastAnchor = true
+            continue
+          }
+          if (!locked || row.locked) rows.push(row)
+        }
+        rows.sort(compare)
+        if (rows.length > PAGE_SIZE) {
+          rows.length = PAGE_SIZE + 1
+          // Legacy copies without timestamps can arrive in any roll order.
+          if (!back && rows.at(-1).time !== null) break
+        }
+        if (pastAnchor) break
+      }
+      this.recent.set(id, rows)
+      return rows
+    }))
+    return parts.flat().sort(compare).slice(0, PAGE_SIZE + 1)
+  }
   async query({ search, scope, sort, locked, anchor, back }) {
     const text = String(search || '')
       .toLowerCase()
       .trim()
       .slice(0, 100)
-    let ids = (sort === 'Name' ? named : sort === 'Class' ? byClass : ranked)
+    let ids = (sort === 'Name' ? named : ranked)
       .filter(
         ({ id, name, r }) =>
           this.state.owned[id] &&
@@ -215,6 +259,15 @@ export class Stock {
       )
       .map((t) => t.id)
     const total = ids.reduce((n, id) => n + (locked ? this.meta.locks[id] : this.state.owned[id]), 0)
+    const rows = sort === 'Recent'
+      ? await this.recentRows(ids, locked, anchor, back)
+      : await this.groupedRows(ids, locked, anchor, back)
+    const more = rows.length > PAGE_SIZE
+    if (more) rows.pop()
+    if (back) rows.reverse()
+    return { rows, total, before: back ? more : !!anchor, after: back ? !!anchor : more }
+  }
+  async groupedRows(ids, locked, anchor, back) {
     if (back) ids.reverse()
     const index = anchor ? ids.indexOf(anchor.id) : -1
     if (index >= 0) ids = ids.slice(index)
@@ -233,16 +286,13 @@ export class Stock {
         for (let i = first; i >= from && i < from + BLOCK; i += back ? 1 : -1) {
           const value = readCopy(data, id, i)
           if (value && (!locked || value.locked)) rows.push(value)
-          if (rows.length === 73) break
+          if (rows.length > PAGE_SIZE) break
         }
-        if (rows.length === 73) break
+        if (rows.length > PAGE_SIZE) break
       }
-      if (rows.length === 73) break
+      if (rows.length > PAGE_SIZE) break
     }
-    const more = rows.length === 73
-    if (more) rows.pop()
-    if (back) rows.reverse()
-    return { rows, total, before: back ? more : !!anchor, after: back ? !!anchor : more }
+    return rows
   }
 }
 
@@ -265,6 +315,7 @@ export function importStock(state, stock) {
   for (const pack of stock) {
     if (!Array.isArray(pack) || pack.length !== 4) throw Error('Invalid inventory page')
     const [id, block, hash, encoded] = pack
+    if (id === removedTitle) continue
     if (
       !titles.has(id) ||
       !isCount(block) ||

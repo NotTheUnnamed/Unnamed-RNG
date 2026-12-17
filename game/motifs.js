@@ -20,7 +20,6 @@ export const motifs = {
   oblBgImg: {"cue":"polarr_suspence","sequence":"9","colors":["purple"]},
   eonbreakBgImg: {"cue":"onemillionsuspence","sequence":"3","colors":["cyan","blue"]},
   hellBgImg: {"cue":"big_suspence","colors":["pink"]},
-  lubjubBgImg: {"cue":"onemillionsuspence","sequence":"A5","colors":["pink","cyan","blue"]},
   shaBgImg: {"cue":"onemillionsuspence","sequence":"BlackHole","colors":["pink","cyan","blue"]},
   demsoBgImg: {"cue":"big_suspence","colors":["orange"]},
   astredBgImg: {"cue":"big_suspence","colors":["yellow"]},

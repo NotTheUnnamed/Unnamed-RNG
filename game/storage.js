@@ -1,5 +1,6 @@
 import { encode, decode, migrate } from './save.js'
 import { exportStock } from './stock.js'
+import { removedTitle } from './catalog.js'
 
 const slots = ['stockA', 'stockB', 'stockC']
 const locationKey = ([id, page]) => id + '\0' + page
@@ -129,6 +130,8 @@ export class Store {
         else if (backup || !this.revision) store.put(raw, 'backup')
       }
       const apply = () => {
+        if (!this.cleanedStock || source)
+          live.delete(IDBKeyRange.bound([removedTitle, 0], [removedTitle, Number.MAX_SAFE_INTEGER]))
         for (const [key, , data] of changes) set(live, key, data)
         if (backup || !this.revision) {
           const archive = tx.objectStore(next.backup)
@@ -160,6 +163,7 @@ export class Store {
         reject(tx.error || Error('Another tab has taken over. Close it before retrying.'))
     })
     this.revision++
+    this.cleanedStock = true
     this.last = raw
     this.slots = next
     this.from = target

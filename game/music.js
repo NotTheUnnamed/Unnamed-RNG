@@ -112,7 +112,6 @@ export const beats = {
   light: [0.92, 7],
   longwriter: [0, 7.75],
   losts: [0.07, 3.15],
-  lubjub: [0.17, 10.2],
   main: [0, 6.95],
   mainEvent2: [0, 10.1],
   mainEvent3: [0, 5.7],
@@ -241,4 +240,7 @@ const themes = {
   holcheBgImg: 'jolbel',
   seasoned: 'mainEvent2',
 }
-export const song = (r) => r && (r.music || themes[r.id])
+export function song(r, fools = false) {
+  if (!r || (r.rank < 100 && !fools)) return
+  return r.music || themes[r.id]
+}

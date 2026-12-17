@@ -14,8 +14,9 @@ import { achievements, collectors, luckTiers, speedTiers, potions, bundles } fro
 import { badges, gradeOf, prizes, badgeTotals, badgeProgress } from './rewards.js'
 import { ingredients, tier } from './engine.js'
 import { byEvent, date, remaining, roman, countdown } from './calendar.js'
-import { levelOf, xpFor, reward } from './pass.js'
+import { bundleLevel, levelOf, xpFor, reward, pendingChoice } from './pass.js'
 import { settings, presets } from './preferences.js'
+import { titleType } from './typography.js'
 
 export const $ = (sel) => document.querySelector(sel)
 export const esc = (v) =>
@@ -107,6 +108,7 @@ export const listBox =
   '<div class="scroll" tabindex="0" aria-label="Scrollable collection"><div class="spacer"></div></div>'
 export function available(t, cal) {
   const r = t.r
+  if (r.creator) return 'Creator exclusive'
   if (r.pass) return classification
   if (r.legacy) return 'Permanently retired'
   if (r.descended) return 'Descendent Potion only'
@@ -172,7 +174,7 @@ export function filtered(s, cal) {
         return r.pass
       case 'Available':
         return (
-          !r.pass && !r.legacy && !r.descended && (!r.event || cal.active.some((e) => e.id === r.event))
+          !r.pass && !r.creator && !r.legacy && !r.descended && (!r.event || cal.active.some((e) => e.id === r.event))
         )
       default:
         return true
@@ -203,7 +205,7 @@ export function titleCard(t, s, cal) {
             ? 'Discovered'
             : 'Locked') +
       '</span>' +
-      '<span class="ellip">' +
+      '<span class="ellip aura-type" style="' + titleType(t) + '">' +
       esc(t.name) +
       '</span><small class="ellip">' +
       label(r) +
@@ -222,7 +224,9 @@ export function titleDetails(t, s, cal) {
     d = s.discoveries[id],
     n = s.owned[id] || 0,
     f = s.favorites.includes(id)
-  const note = r.pass
+  const note = r.creator
+    ? 'Awarded when the creator signs in with Discord.'
+    : r.pass
     ? 'Claim level 200 in any season.'
     : r.descended
       ? 'Separate potion draw · 1 in ' + (r.id === 'destitBgImg' ? 333 : 444)
@@ -234,8 +238,8 @@ export function titleDetails(t, s, cal) {
           : '')
   return (
     (d ? artImage(t, 'poster') : '') +
-    '<h3>' +
-    label(r) +
+    '<h3 class="aura-type" style="' + titleType(t) + '">' +
+    esc(t.name) +
     ' · ' +
     esc(r.label) +
     '</h3><p>' +
@@ -299,10 +303,13 @@ export function payout(items) {
     '</div>'
   )
 }
-export function potionCard(p, s) {
-  const isBundle = !!p.items,
-    claimed = s.bundles.includes(p.id)
-  if (isBundle)
+export function bundleOffer(p, s, cal) {
+  if (p.event === 'halloween' && !cal.halloween) return 'Halloween only'
+  if (pendingChoice(s)) return 'Choose this bundle'
+  return s.bundleChoices[s.pass.number] ? 'Chosen this season' : 'Claim pass level ' + bundleLevel
+}
+export function potionCard(p, s, cal) {
+  if (p.items)
     return btn(
       'pack',
       '<img src="' +
@@ -312,10 +319,10 @@ export function potionCard(p, s) {
         '</b><small>' +
         p.description +
         '</small><span>' +
-        (claimed ? 'Unobtainable · Claimed' : 'Final free claim') +
+        bundleOffer(p, s, cal) +
         '</span>',
       p.id,
-      'tile pack ' + (claimed ? 'retired' : ''),
+      'tile pack',
     )
   const crafting = prefs.potions === 'Crafting'
   const ready = crafting ? ingredients(s, p).every((c) => c.have >= c.n) : s.potions[p.id]
@@ -398,6 +405,15 @@ export function passDetails(s, level) {
       ? '<img class="poster" src="art/seasoned.webp" alt="Seasoned"><h3>Seasoned · ' +
         classification +
         '</h3>'
+      : '') +
+    (a.bundle
+      ? '<h3>Choose one legacy bundle</h3><p>Claim level ' + bundleLevel +
+        ' each season to earn one choice. Unused choices carry over to future seasons.</p>' +
+        (s.bundleChoices[s.pass.number]
+          ? '<p>Chosen this season · ' + esc(packs.get(s.bundleChoices[s.pass.number]).name) + '</p>'
+          : '') +
+        btn('showBundles', pendingChoice(s) ? 'Choose a bundle' : 'View bundles') +
+        '<div class="separator">Also included</div>'
       : '') +
     '<div class="separator ' +
     a.grade +
@@ -671,7 +687,7 @@ export function settingsView(s) {
         '</div><p class="muted">Press R to roll, A to toggle Auto Roll and Esc to go back.</p>'
       : '') +
     (cat === 'Gameplay'
-      ? '<p class="muted">Each roll equips its title and plays its song. Skipping keeps your current title and music. Only first discoveries and favorites go to storage when skipped.</p>' +
+      ? '<p class="muted">Each roll equips its title. Music starts at 1 in 100, except on April Fools when every title has music. Skipping keeps your title and music. Only first discoveries and favorites go to storage when skipped.</p>' +
         btn('tiers', 'Skip by tier')
       : '') +
     (cat === 'Data / Save'
@@ -680,7 +696,7 @@ export function settingsView(s) {
         btn('import', icon('upload') + ' Import save') +
         btn('backup', 'Create backup') +
         btn('restore', 'Restore backup') +
-        '</div><p class="muted">Import supports original encrypted saves. Restoring replaces current progress. Final bundle claims stay closed.</p>' +
+        '</div><p class="muted">Import supports original encrypted saves. Restoring replaces current progress. Spent bundle choices stay closed.</p>' +
         (s.legacy.length
           ? '<h3>Unmatched original records</h3><p>' +
             s.legacy

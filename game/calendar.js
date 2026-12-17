@@ -66,7 +66,7 @@ export const events = [
     5,
     'ghost',
     '#ffaf6b',
-    'Pumpkin and the six Frights from 2025 share a moonlit sky.',
+    'Finish all four daily quests for a Halloween Crate with a chance at Bloody and Pumpkin potions.',
   ],
   [
     'christmas',
@@ -106,6 +106,7 @@ export function calendar(now) {
   return {
     all,
     active,
+    halloween: active.some((e) => e.id === 'halloween'),
     focus: active[0] || all[0],
     next: all[0].at,
     key: active.map((e) => e.id).join('|'),

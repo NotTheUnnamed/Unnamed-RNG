@@ -878,12 +878,30 @@ details .actions {
   border: 0;
   border-radius: 0;
   padding: 0;
-  background: #050510;
+  background: #000;
   overflow: hidden;
 }
+#movie::backdrop { background: transparent }
+#movie .scene-motion {
+  position: absolute;
+  inset: 10% 10%;
+  width: 80%;
+  height: 80%;
+  object-fit: cover;
+  object-position: center;
+  opacity: .24;
+  mask-image: radial-gradient(ellipse, #000 20%, transparent 72%);
+  pointer-events: none;
+}
+.aura-type {
+  font-family: var(--title-font, Outfit), system-ui, sans-serif !important;
+  letter-spacing: var(--title-spacing, 0) !important;
+}
+.credit .aura-type { font-size: clamp(1.5rem, calc(min(8vw, 9vh) * var(--title-size, 1)), 5.5rem) }
 #movie[open] {
   display: grid;
   place-items: center;
+  animation: none;
 }
 #movie canvas {
   position: absolute;
@@ -1011,6 +1029,9 @@ details .actions {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
+}
+#stage .result.discarded {
+  --gold: #ff4949;
 }
 #stage .result:before,
 #stage .result:after {

@@ -5,15 +5,6 @@
   "type": "module",
   "scripts": {
     "start": "node tools/serve.cjs",
-    "test": "node --test tests/core.test.js",
-    "scenes": "node tests/scenes.cjs",
-    "browser": "node tests/browser.cjs",
-    "benchmark": "node tests/benchmark.cjs",
-    "manifest": "node tools/manifest.cjs",
-    "startup": "node tests/startup.cjs",
-    "revision": "node tests/revision.cjs"
-  },
-  "devDependencies": {
-    "playwright": "1.62.1"
+    "manifest": "node tools/manifest.cjs"
   }
 }

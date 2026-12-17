@@ -1,9 +1,8 @@
 import { achievements, collectors, luckTiers, speedTiers } from './content.js'
-import { groups, titles } from './catalog.js'
+import { groups, titles, brews } from './catalog.js'
 import { integer } from './rng.js'
 
-// A single table drives the odds screen, the draw and the pass pools.
-// Weights are hundredths of a percent. Event-only bottles stay exclusive.
+// Weights are hundredths of a percent. Only regular drops feed the pass and badges.
 export const cratePool = [
   ['Common', 'luckyPotion', 25, 2500],
   ['Common', 'speedPotion', 25, 2000],
@@ -25,15 +24,38 @@ export const cratePool = [
   ['Mythic', 'masteryElixir', 1, 7],
   ['Mythic', 'boundlessPotion', 1, 5],
   ['Mythic', 'descendentPotion', 1, 3],
-].map(([grade, id, quantity, weight]) => ({ grade, id, quantity, weight }))
+].map(crateEntry)
+export const halloweenPool = [
+  ['Common', 'luckyPotion', 25, 1500],
+  ['Common', 'speedPotion', 25, 1500],
+  ['Uncommon', 'fortuneSpoid1', 6, 1000],
+  ['Uncommon', 'hasteSpoid1', 6, 1000],
+  ['Uncommon', 'fortuneSpoid2', 4, 1000],
+  ['Uncommon', 'hasteSpoid2', 4, 1000],
+  ['Rare', 'fortuneSpoid3', 3, 500],
+  ['Rare', 'hasteSpoid3', 3, 500],
+  ['Legendary', 'bloodyPotion', 1, 1500],
+  ['Mythic', 'pumpkinPotion', 1, 500],
+].map(crateEntry)
+function crateEntry([grade, id, quantity, weight]) {
+  return { grade, id, quantity, weight }
+}
 
 export const grades = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Mythic']
-export const gradeOf = Object.fromEntries(cratePool.map(({ id, grade }) => [id, grade]))
-gradeOf.bloodyPotion = 'Legendary'
-gradeOf.pumpkinPotion = 'Mythic'
+export const gradeOf = Object.fromEntries([...cratePool, ...halloweenPool].map(({ id, grade }) => [id, grade]))
+const devPool = [...brews.keys()].map((id) => ({
+  id, grade: gradeOf[id], quantity: 1, weight: 10000 / brews.size,
+}))
+export const crateTypes = {
+  Potion: { key: 'crates', name: 'Potion Crate', pool: cratePool },
+  Halloween: { key: 'halloweenCrates', name: 'Halloween Crate', pool: halloweenPool, seasonal: true },
+  Dev: { key: 'devCrates', name: 'Dev Crate', pool: devPool },
+}
 export const pools = grades.map((grade) => cratePool.filter((p) => p.grade === grade))
-export function drawCrate(ticket = integer(10000)) {
-  return cratePool.find(({ weight }) => (ticket -= weight) < 0)
+export function drawCrate(ticket, pool = cratePool) {
+  if (pool === devPool) return pool[ticket ?? integer(pool.length)]
+  ticket ??= integer(10000)
+  return pool.find(({ weight }) => (ticket -= weight) < 0)
 }
 
 export const badges = [...achievements, ...collectors]

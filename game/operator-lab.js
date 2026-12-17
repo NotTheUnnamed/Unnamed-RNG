@@ -1,10 +1,10 @@
-import { titles, collection, groups, brews } from './catalog.js'
+import { titles, collection, groups, brews, creator } from './catalog.js'
 import { Engine } from './engine.js'
 import { blank } from './save.js'
 import { achievements, collectors } from './content.js'
-import { grant } from './pass.js'
+import { grant, xpFor } from './pass.js'
+import { crateTypes } from './rewards.js'
 import { calendar, roman, seasonAt } from './calendar.js'
-import { verifySecret } from './operator-auth.js'
 
 export const operatorHelp = [
   ['inspect', 'Read the active state.'],
@@ -16,7 +16,8 @@ export const operatorHelp = [
   ['giveTitle / addTitle "rarity" ["title"] <amount>', 'Add copies to the inventory.'],
   ['forceRollTitle "rarity" ["title"]', 'Override the next roll.'],
   ['giveAllTitles', 'Add one of every legacy and rolling title.'],
-  ['givePotion "name" <amount>', 'Change the potion inventory.'],
+  ['giveItem "name" <amount>', 'Grant a potion, Normal Crate, Halloween Crate or Dev Crate.'],
+  ['giveXP <amount>', 'Grant Season Pass XP.'],
   ['unlimitedPotions', 'Refill every potion to one million.'],
   [
     'giveBuff / removeBuff "name" <duration | uses | forever>',
@@ -117,9 +118,10 @@ export function parseCommand(line) {
   return tokens
 }
 export class OperatorLab {
-  constructor(live) {
+  constructor(live, owner) {
     this.live = live
     this.game = live
+    this.owner = owner
   }
   reset() {
     this.game = this.live
@@ -133,8 +135,14 @@ export class OperatorLab {
     return t
   }
   put(t, count) {
-    if (t.r.pass) throw Error('Seasoned is only awarded by the Unnamed Pass.')
     const s = this.game.s
+    if (t.r.creator) throw Error('Creator is awarded through the owner’s Discord sign-in.')
+    if (t.r.pass) {
+      if (!this.owner) throw Error('Only the Creator can grant Seasoned with a command.')
+      if (s.owned[t.id]) return
+      if (count !== 1) throw Error('Seasoned is unique. Enter an amount of 1.')
+      s.seasonedGift = true
+    }
     s.owned[t.id] = (s.owned[t.id] || 0) + count
     const record = { roll: s.rolls, luck: 1 + this.game.m.luck / 100, time: s.clock }
     s.discoveries[t.id] ??= record
@@ -231,28 +239,49 @@ export class OperatorLab {
         return t.name + ' ×' + n.toLocaleString()
       }
       case 'givealltitles':
-        for (const t of collection) if (!t.r.pass && !s.owned[t.id]) this.put(t, 1)
-        return collection.length - 1 + ' distinct titles available.'
+        for (const t of collection) if (!t.r.pass && !t.r.creator && !s.owned[t.id]) this.put(t, 1)
+        return collection.length - 2 + ' distinct titles available.'
       case 'roll': {
         const count = args.length ? amount(args[0], 1000) : 1
+        if (e.sceneLocked) throw Error('Wait for the cutscene to finish.')
+        const initialXP = s.pass.xp
+        let rolls = 0
         for (let i = 0; i < count; i++) {
           if (e !== this.live) e.move(Math.max(s.clock, s.next))
           e.roll(s.clock, false)
+          rolls++
+          if (e.sceneLocked) break
         }
+        if (!this.owner && initialXP < xpFor(200))
+          s.pass.xp = Math.min(s.pass.xp, xpFor(200) - 1)
         // A bulk command should never block the UI with hundreds of reveals.
         if (count > 1) e.results = e.results.filter((h) => h.roll === s.rolls)
-        return count + ' rolls · Last result ' + titles.get(s.history[0].id).name
+        return rolls + ' rolls · Last result ' + titles.get(s.history[0].id).name
       }
       case 'forcerolltitle': {
         const t = this.find(args)
-        if (t.r.pass) throw Error('Seasoned is only awarded by the Unnamed Pass.')
+        if (t.r.pass || t.r.creator) throw Error('This title is outside the rolling pool.')
         e.forced = t
         return 'Next roll · ' + t.name
       }
-      case 'givepotion': {
-        const p = potion(args.slice(0, -1).join(' '))
-        if (!p) throw Error('Potion not found. Quote names with spaces.')
+      case 'givexp': {
+        const before = s.pass.xp
+        const limit = !this.owner && before < xpFor(200) ? xpFor(200) - 1 : Number.MAX_SAFE_INTEGER
+        s.pass.xp = Math.min(limit, before + amount(args[0], 1e12))
+        return '+' + (s.pass.xp - before).toLocaleString() + ' Season XP.'
+      }
+      case 'giveitem': {
+        const name = args.slice(0, -1).join(' ')
+        const target = canonical(name)
         const n = amount(args.at(-1))
+        const crate = Object.values(crateTypes).find((c) => canonical(c.name) === target) ||
+          (target === 'normal crate' ? crateTypes.Potion : null)
+        if (crate) {
+          s[crate.key] = Math.min(Number.MAX_SAFE_INTEGER, (s[crate.key] || 0) + n)
+          return crate.name + ' ×' + n.toLocaleString()
+        }
+        const p = potion(name)
+        if (!p) throw Error('Item not found. Quote names with spaces.')
         grant(s, { [p.id]: n })
         return p.name + ' ×' + n.toLocaleString()
       }
@@ -282,25 +311,16 @@ export class OperatorLab {
   }
 }
 
-// Authentication and the active command target both live inside the game worker.
 export class OperatorSession {
-  async handle(game, { command, args }) {
-    if (command === 'code' || command === 'password') {
-      const allowed = command === 'code' || this.codeAccepted
-      this.codeAccepted = false
-      const ok = allowed && (await verifySecret(command, args[0]))
-      if (ok && command === 'code') this.codeAccepted = true
-      if (ok && command === 'password') this.controller = new OperatorLab(game)
-      return { ok: !!ok }
-    }
-    const lab = this.controller
-    if (!lab) return { text: 'Admin login required.' }
+  async handle(game, { command, args }, account) {
     if (command === 'logout') {
-      lab.reset()
+      this.controller?.reset()
       this.controller = null
       return { text: 'Logged out.' }
     }
-    if (lab.live !== game) this.controller = new OperatorLab(game)
+    if (!account?.admin) return { text: 'Discord admin sign-in required.', error: true }
+    if (this.controller?.live !== game || this.controller?.owner !== account.owner)
+      this.controller = new OperatorLab(game, account.owner)
     try {
       const target = this.controller
       const result = target.run(command, args) ?? 'Unknown command. Type help.'
@@ -314,4 +334,19 @@ export class OperatorSession {
       return { text: error.message, error: true }
     }
   }
+}
+
+export function awardCreator(game) {
+  const { s } = game
+  const t = creator.entries[0]
+  if (s.owned[t.id]) return
+  const record = { roll: s.rolls, luck: 1, time: s.clock }
+  s.owned[t.id] = 1
+  s.discoveries[t.id] = record
+  const serial = game.onCopy(t.id, record)
+  s.equipped = t.id
+  s.stock.equipped = serial
+  s.stock.equippedLocked = false
+  game.note('Creator title unlocked')
+  return t
 }

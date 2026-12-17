@@ -9,7 +9,7 @@ const publicHelp = [
   ['clear', 'Clear the output.'],
   ['status', 'Show rolls, current season and events.'],
   ['catalogue <title>', 'Look up a title or rarity.'],
-  ['admin', 'Open the legacy code prompt.'],
+  ['admin', 'Sign in with Discord.'],
 ]
 const reduce = () =>
   document.body.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -32,10 +32,7 @@ export class Terminal {
     this.archive = new Archive(saved)
     this.history = []
     this.position = -1
-    this.mode = 'command'
     this.role = 'guest'
-    this.failures = 0
-    this.waitUntil = 0
     this.form.onsubmit = (event) => {
       event.preventDefault()
       void this.submit()
@@ -67,17 +64,13 @@ export class Terminal {
   get expanded() {
     return this.el.classList.contains('expanded')
   }
-  setMode(mode) {
-    this.mode = mode
+  resetInput() {
     this.field.value = ''
-    this.field.type = mode === 'command' ? 'text' : 'password'
-    this.field.placeholder = {
-      command: 'Type a command',
-      code: 'Enter the admin code',
-      password: 'Enter the password',
-    }[mode]
-    this.field.setAttribute('aria-label', this.field.placeholder)
     this.position = -1
+  }
+  setAccount(account) {
+    this.role = account?.admin ? 'admin' : 'guest'
+    this.access.textContent = account ? (account.admin ? 'Admin · ' : '') + account.username : 'Guest'
   }
   open() {
     if (!this.opened) {
@@ -86,7 +79,7 @@ export class Terminal {
       this.el.querySelector('[data-terminal=min]').hidden = true
       this.el.setAttribute('aria-expanded', 'false')
       this.el.hidden = false
-      this.setMode('command')
+      this.resetInput()
       this.measure()
     }
     this.field.focus({ preventScroll: true })
@@ -96,7 +89,7 @@ export class Terminal {
     this.animation?.cancel()
     this.el.hidden = true
     this.feedback.textContent = ''
-    this.setMode('command')
+    this.resetInput()
     if (this.origin?.isConnected) this.origin.focus({ preventScroll: true })
   }
   setSize(expanded) {
@@ -146,7 +139,7 @@ export class Terminal {
       if (this.expanded) this.setSize(false)
       else this.close()
     }
-    if (this.mode !== 'command' || !['ArrowUp', 'ArrowDown'].includes(e.key) || !this.history.length)
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key) || !this.history.length)
       return
     e.preventDefault()
     if (e.key === 'ArrowUp') {
@@ -172,25 +165,6 @@ export class Terminal {
     if (this.role === 'admin') section('Admin commands', operatorHelp)
     if (!this.help.open) this.help.showModal()
   }
-  async secret(step, value, implicit) {
-    if (performance.now() < this.waitUntil) return this.output('Wait before retrying the admin prompt.')
-    const result = await this.hooks.operator(step, [value])
-    if (!result.ok) {
-      this.waitUntil = performance.now() + Math.min(3500, 350 * ++this.failures)
-      this.output(implicit ? 'Command unavailable. Type help.' : 'Access denied.', 'error')
-      return
-    }
-    this.failures = 0
-    if (step === 'code') {
-      this.setMode('password')
-      this.output('Code accepted. Enter the password.')
-    } else {
-      this.role = 'admin'
-      this.access.textContent = 'Admin · Live'
-      this.setMode('command')
-      this.output('Live admin ready. Changes save to this game. Use simulate for a temporary lab.')
-    }
-  }
   async submit() {
     const line = this.field.value.trim()
     if (!line || this.busy) return
@@ -199,10 +173,6 @@ export class Terminal {
     this.draft = ''
     this.busy = true
     try {
-      if (this.mode !== 'command') {
-        await this.secret(this.mode, line, false)
-        return
-      }
       const [name, ...args] = parseCommand(line)
       const command = name.toLowerCase()
       const archive = this.archive.run(command, args.join(' '))
@@ -212,8 +182,7 @@ export class Terminal {
           command,
         )
       if (this.role === 'guest' && !known) {
-        if (this.expanded) this.output('Command unavailable. Type help.')
-        else await this.secret('code', line, true)
+        this.output('Command unavailable. Type help.')
         return
       }
       this.history.push(line)
@@ -233,13 +202,10 @@ export class Terminal {
           return this.showHelp()
         case 'admin':
           if (this.role === 'admin') return this.output('Admin already active.')
-          this.setMode('code')
-          return this.output('Enter the legacy code.')
+          return await this.hooks.login()
         case 'logout':
-          if (this.role !== 'admin') return this.output('Guest session.')
-          this.role = 'guest'
-          await this.hooks.operator('logout', [])
-          this.access.textContent = 'Guest'
+          await this.hooks.logout()
+          this.setAccount(null)
           return this.output('Logged out. Saved items kept.')
       }
       this.output('› ' + line, 'echo')
@@ -255,7 +221,6 @@ export class Terminal {
           this.hooks.preview(t)
           return this.output('Preview · ' + t.name)
         }
-        if (['code', 'password'].includes(command)) return this.output('Already signed in.')
         const result = await this.hooks.operator(command, args)
         if (!result.error)
           this.access.textContent = result.simulation ? 'Admin · Simulation' : 'Admin · Live'

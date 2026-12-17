@@ -7,7 +7,6 @@ export const presets = {
 export const settings = {
   General: { scale: ['Interface scale', 85, 125, 5, 100], tips: ['Show gameplay tips', true] },
   Gameplay: {
-    backgroundArt: ['Show rolled artwork during manual play', true],
     background: ['Roll while in the background', true],
     skip: ['Skip titles below odds of 1 in', 0, 50000000000, 1, 0],
   },
