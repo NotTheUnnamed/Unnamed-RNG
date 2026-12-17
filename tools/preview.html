@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <base href="../"><title>Local cinematic studio</title>
-<link rel="stylesheet" href="game/style.css"><link rel="stylesheet" href="art/icons.css"></head>
+<link rel="stylesheet" href="game/style.css"><link rel="stylesheet" href="art/icons.css"><link rel="stylesheet" href="game/interface.css"></head>
 <body style="overflow:auto;padding:5vw">
 <div class="sky"><canvas id="dust"></canvas></div>
 <h1 style="font-size:2rem">Preview studio</h1>
@@ -14,6 +14,7 @@
 <p id="calendar"></p><p id="pass"></p><div id="pool"></div>
 <dialog id="movie" aria-label="Preview"><canvas></canvas><div class="credit"></div><button autofocus>Skip</button></dialog>
 <script type="module">
+import {setupControls} from './game/controls.js'
 import {Cinema,Sky,Mixer} from './game/cinema.js'
 import {titles,groups,playable} from './game/catalog.js'
 import {calendar,versionText,seasonAt,roman,date} from './game/calendar.js'
@@ -25,6 +26,7 @@ else{
  audio.configure(o)
  cinema.o=o
  for(const t of titles.values())$('#title').add(new Option(t.r.type+' · '+t.name,t.id))
+ setupControls(document)
  $('#date').value=new Date().toISOString().slice(0,16)
  function update(){
    const t=Date.parse($('#date').value+'Z')

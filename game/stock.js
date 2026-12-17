@@ -1,4 +1,4 @@
-import { collection, titles } from './catalog.js'
+import { collection, titles, byClass } from './catalog.js'
 import { passId } from './pass.js'
 
 export const BLOCK = 256
@@ -204,7 +204,7 @@ export class Stock {
       .toLowerCase()
       .trim()
       .slice(0, 100)
-    let ids = (sort === 'Name' ? named : ranked)
+    let ids = (sort === 'Name' ? named : sort === 'Class' ? byClass : ranked)
       .filter(
         ({ id, name, r }) =>
           this.state.owned[id] &&

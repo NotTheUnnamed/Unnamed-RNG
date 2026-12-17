@@ -1,0 +1,155 @@
+import { brews } from './catalog.js'
+import { icon, num, shortTime } from './views.js'
+
+const dock = document.querySelector('#buffDock')
+const tip = document.createElement('div')
+tip.id = 'buffTip'
+tip.setAttribute('role', 'tooltip')
+tip.hidden = true
+document.body.append(tip)
+const more = document.createElement('button')
+more.className = 'moreBuffs'
+let expanded = false,
+  hovered,
+  current,
+  lastKey
+const exiting = new Map()
+const cards = new Map()
+const images = {
+  basicPotion: 'Basic',
+  decentPotion: 'Decent',
+  masteryElixir: 'Mastery',
+  hellishPotion: 'Hellish',
+  boundlessPotion: 'Boundless',
+  descendentPotion: 'Descendent',
+  bloodyPotion: 'Bloody',
+  pumpkinPotion: 'Pumpkin',
+}
+function hide() {
+  hovered?.removeAttribute('aria-describedby')
+  hovered = null
+  tip.hidden = true
+}
+function position() {
+  if (!hovered?.isConnected) return hide()
+  const rect = hovered.getBoundingClientRect()
+  const left = Math.min(
+    innerWidth - tip.offsetWidth - 10,
+    rect.left + (rect.width - tip.offsetWidth) / 2,
+  )
+  tip.style.left = Math.max(10, left) + 'px'
+  tip.style.top = Math.max(8, rect.top - tip.offsetHeight - 9) + 'px'
+}
+function describe(button) {
+  const p = brews.get(button.dataset.id)
+  const b = current.effects[p.id]
+  if (!b) return hide()
+  hovered = button
+  button.setAttribute('aria-describedby', tip.id)
+  tip.className = p.type
+  tip.hidden = false
+  tip.innerHTML = `<b>${p.name}</b><strong>+${num(p.effectPercent)}% ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</strong>
+    <small>${current.paused ? 'Paused · ' : ''}${
+      b.uses
+        ? num(b.uses) + (b.uses === 1 ? ' roll left' : ' rolls left')
+        : current.paused
+          ? shortTime(b.end - current.paused)
+          : '<span data-until="' + b.end + '">' + shortTime(b.end - current.clock) + '</span> remaining'
+    }</small>`
+  position()
+}
+function makeCard(id) {
+  const p = brews.get(id)
+  const card = document.createElement('button')
+  card.dataset.id = id
+  card.dataset.do = 'potion'
+  card.className = 'buffIcon ' + p.type
+  const asset = images[id] || (p.type === 'luck' ? 'Luck' : 'Speed')
+  card.innerHTML = '<img alt="" src="art/buffs/' + asset + 'Buff.webp"><small></small>'
+  card.setAttribute('aria-label', p.name)
+  card.onpointerenter = card.onfocus = () => describe(card)
+  card.onpointerleave = card.onblur = hide
+  cards.set(id, card)
+  return card
+}
+function layout(animate) {
+  const old = new Map()
+  if (animate) for (const card of dock.children) old.set(card, card.getBoundingClientRect())
+  const ids = Object.keys(current.effects)
+  if (ids.length <= 5) expanded = false
+  dock.classList.toggle('expanded', expanded)
+  dock.classList.toggle('paused', !!current.paused)
+  const visible = ids.slice(0, expanded ? ids.length : 5)
+  const next = visible.map((id) => {
+    const card = cards.get(id) || makeCard(id)
+    const buff = current.effects[id]
+    card.lastChild.textContent = current.paused ? 'Ⅱ' : buff.uses ? '×' + num(buff.uses) : ''
+    return card
+  })
+  if (ids.length > 5) {
+    more.innerHTML =
+      icon(expanded ? 'minus' : 'plus') +
+      (expanded ? '' : '<small>' + (ids.length - 5) + ' more</small>')
+    more.setAttribute('aria-label', expanded ? 'Collapse buffs' : 'Show all buffs')
+    more.setAttribute('aria-expanded', expanded)
+    next.push(more)
+  }
+  for (const card of [...dock.children]) if (!next.includes(card)) card.remove()
+  next.forEach((card, i) => {
+    if (dock.children[i] !== card) dock.insertBefore(card, dock.children[i] || null)
+  })
+  if (animate)
+    for (const card of next) {
+      const before = old.get(card),
+        after = card.getBoundingClientRect()
+      if (before && before.left === after.left && before.top === after.top) continue
+      const transform = before
+        ? 'translate(' + (before.left - after.left) + 'px,' + (before.top - after.top) + 'px)'
+        : 'scale(.6)'
+      card.animate([{ transform }, { transform: 'none' }], { duration: 240, easing: 'ease-out' })
+    }
+  if (hovered?.isConnected) describe(hovered)
+  else hide()
+}
+function refresh() {
+  const motion = !document.body.classList.contains('reduced')
+  const expired = [...dock.children].filter(
+    (el) => el !== more && !exiting.has(el) && !current.effects[el.dataset.id],
+  )
+  if (!motion || !expired.length) {
+    if (!exiting.size) layout(motion)
+    return
+  }
+  if (expired.includes(hovered)) hide()
+  for (const card of expired) {
+    const shrink = card.animate([{ transform: 'scale(1)' }, { transform: 'scale(0)', opacity: 0 }], {
+      duration: 210,
+      easing: 'ease-in',
+      fill: 'forwards',
+    })
+    exiting.set(card, shrink)
+    shrink.onfinish = () => {
+      // Wait for staggered expirations before measuring the old row positions.
+      if ([...exiting.values()].some((a) => a.playState !== 'finished')) return
+      for (const a of exiting.values()) a.cancel()
+      exiting.clear()
+      layout(true)
+    }
+  }
+}
+more.onclick = () => {
+  if (exiting.size) return
+  expanded = !expanded
+  layout(!document.body.classList.contains('reduced'))
+}
+window.addEventListener('resize', position)
+dock.addEventListener('scroll', position)
+export function showBuffs(s, visible) {
+  current = s
+  dock.hidden = !visible
+  if (!visible) hide()
+  const key = s.paused + JSON.stringify(s.effects)
+  if (key === lastKey) return
+  lastKey = key
+  refresh()
+}

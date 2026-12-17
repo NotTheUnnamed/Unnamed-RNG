@@ -4,34 +4,35 @@ import { blank } from './save.js'
 import { achievements, collectors } from './content.js'
 import { grant } from './pass.js'
 import { calendar, roman, seasonAt } from './calendar.js'
-import { compile, sample } from './rng.js'
+import { verifySecret } from './operator-auth.js'
 
 export const operatorHelp = [
-  ['inspect', 'Read the lab state.'],
-  ['roll [amount]', 'Run up to 1,000 test rolls.'],
-  ['simulate <UTC date>', 'Start a new lab at that date.'],
+  ['inspect', 'Read the active state.'],
+  ['roll [amount]', 'Run up to 1,000 rolls on the current target.'],
+  ['simulate <UTC date>', 'Enter an isolated simulation. Use reset to return to live play.'],
   ['preview <title>', 'Play a reveal, including retired titles and Seasoned.'],
-  ['setRolls / addRolls <amount>', 'Change the lab roll count.'],
-  ['setLuck / addLuck <percent>', 'Change the lab luck bonus.'],
-  ['giveTitle / addTitle "rarity" ["title"] <amount>', 'Add copies to the lab inventory.'],
-  ['forceRollTitle "rarity" ["title"]', 'Override the next lab roll.'],
+  ['setRolls / addRolls <amount>', 'Change the roll count.'],
+  ['setLuck / addLuck <percent>', 'Change the luck bonus.'],
+  ['giveTitle / addTitle "rarity" ["title"] <amount>', 'Add copies to the inventory.'],
+  ['forceRollTitle "rarity" ["title"]', 'Override the next roll.'],
   ['giveAllTitles', 'Add one of every legacy and rolling title.'],
-  ['givePotion "name" <amount>', 'Change the lab potion inventory.'],
+  ['givePotion "name" <amount>', 'Change the potion inventory.'],
   ['unlimitedPotions', 'Refill every potion to one million.'],
   [
     'giveBuff / removeBuff "name" <duration | uses | forever>',
     'Change an effect. Separate potion groups with commas.',
   ],
-  ['giveAchievement / removeAchievement "name"', 'Change a lab achievement.'],
-  ['giveAllAchievements', 'Unlock all achievements in the lab.'],
-  ['reset', 'Clear the lab.'],
-  ['logout', 'Leave admin mode and discard the lab.'],
+  ['giveAchievement / removeAchievement "name"', 'Change an achievement.'],
+  ['giveAllAchievements', 'Unlock all achievements.'],
+  ['reset', 'Return to live play and clear session overrides. Saved items are kept.'],
+  ['logout', 'End admin mode and clear session overrides.'],
 ]
 const names = new Map([...achievements, ...collectors].map((a) => [a.name.toLowerCase(), a.name]))
 const canonical = (v = '') => v.normalize('NFKC').toLowerCase().trim()
 const groupsByName = new Map()
 for (const r of groups.values())
-  for (const name of [r.name, r.id, r.type]) groupsByName.set(canonical(name), r)
+  for (const name of [r.name, r.name.replace(/[『』]/g, ''), r.id, r.type])
+    groupsByName.set(canonical(name), r)
 export function findAura(first, subtitle = '') {
   const n = canonical(first),
     secondary = canonical(subtitle)
@@ -41,7 +42,9 @@ export function findAura(first, subtitle = '') {
 }
 const potion = (name) => {
   const n = canonical(name)
-  return brews.get(name) || [...brews.values()].find((p) => canonical(p.name) === n)
+  return (
+    brews.get(name) || [...brews.values()].find((p) => canonical(p.name) === n || canonical(p.id) === n)
+  )
 }
 const whole = (v, maximum = 1_000_000) => {
   const n = Number((v || '').replaceAll('_', ''))
@@ -54,7 +57,17 @@ const amount = (v, maximum) => {
   if (n < 1) throw Error('Enter a positive amount.')
   return n
 }
-const units = { y: 31536000, mo: 2592000, w: 604800, d: 86400, h: 3600, min: 60, m: 60, s: 1, sec: 1 }
+const units = {
+  y: 31536000,
+  mo: 2592000,
+  w: 604800,
+  d: 86400,
+  h: 3600,
+  min: 60,
+  m: 60,
+  s: 1,
+  sec: 1,
+}
 const forever = 3_153_600_000_000
 function duration(text) {
   if (text === 'forever') return forever
@@ -104,15 +117,15 @@ export function parseCommand(line) {
   return tokens
 }
 export class OperatorLab {
-  constructor(preview, now) {
-    this.preview = preview
-    this.now = now
-    this.reset(now())
+  constructor(live) {
+    this.live = live
+    this.game = live
   }
-  reset(now) {
-    this.game = new Engine(blank(now))
-    this.extra = 0
-    this.forced = null
+  reset() {
+    this.game = this.live
+    this.live.adminLuck = 0
+    this.live.forced = null
+    this.live.refresh()
   }
   find(args) {
     const t = findAura(args[0], args.slice(1).join(' ')) || findAura(args.join(' '))
@@ -123,8 +136,11 @@ export class OperatorLab {
     if (t.r.pass) throw Error('Seasoned is only awarded by the Unnamed Pass.')
     const s = this.game.s
     s.owned[t.id] = (s.owned[t.id] || 0) + count
-    s.discoveries[t.id] ??= { roll: s.rolls, luck: 1 + this.game.m.luck / 100, time: s.clock }
+    const record = { roll: s.rolls, luck: 1 + this.game.m.luck / 100, time: s.clock }
+    s.discoveries[t.id] ??= record
+    if (this.game.onCopy) for (let i = 0; i < count; i++) this.game.onCopy(t.id, record)
     this.game.inventory(t.r, count)
+    this.game.collect()
   }
   buff(args, add) {
     const sets = [[]]
@@ -139,13 +155,14 @@ export class OperatorLab {
       return [p, n, text]
     })
     const s = this.game.s
+    const now = s.paused || s.clock
     for (const [p, n, text] of parsed) {
       if (add) {
-        const buff = (s.effects[p.id] ??= { end: s.clock, uses: 0 })
+        const buff = (s.effects[p.id] ??= { end: now, uses: 0 })
         if (p.consumeOnRoll) {
           buff.uses = Math.min(1_000_000, buff.uses + n)
-          buff.end = s.clock + forever
-        } else buff.end = Math.min(s.clock + forever, buff.end + n)
+          buff.end = now + forever
+        } else buff.end = Math.min(now + forever, buff.end + n)
       } else {
         const buff = s.effects[p.id]
         if (!buff) continue
@@ -153,20 +170,20 @@ export class OperatorLab {
         else {
           if (p.consumeOnRoll) buff.uses -= n
           else buff.end -= n
-          if (buff.end <= s.clock || (p.consumeOnRoll && buff.uses <= 0)) delete s.effects[p.id]
+          if (buff.end <= now || (p.consumeOnRoll && buff.uses <= 0)) delete s.effects[p.id]
         }
       }
     }
     this.game.refresh()
-    return parsed.length + ' lab effect' + (parsed.length === 1 ? '' : 's') + ' updated.'
+    return parsed.length + ' effect' + (parsed.length === 1 ? '' : 's') + ' updated.'
   }
   run(command, args) {
     const e = this.game,
       s = e.s
     switch (command) {
       case 'reset':
-        this.reset(this.now())
-        return 'Lab reset.'
+        this.reset()
+        return 'Live game · session overrides cleared.'
       case 'inspect': {
         const cal = calendar(s.clock),
           pass = seasonAt(s.clock)
@@ -182,19 +199,14 @@ export class OperatorLab {
           ' rolls · ' +
           count.toLocaleString() +
           ' copies · ' +
-          (1 + (this.extra + e.m.luck) / 100).toLocaleString() +
+          (1 + e.m.luck / 100).toLocaleString() +
           '× luck'
         )
-      }
-      case 'preview': {
-        const t = this.find(args)
-        this.preview(t)
-        return 'Preview queued · ' + t.name
       }
       case 'simulate': {
         const stamp = Date.parse(args.join(' ').replace(/^(\d{4}-\d\d-\d\d)$/, '$1T00:00:00Z'))
         if (!Number.isFinite(stamp) || stamp < 0) throw Error('Enter a UTC date such as 2032-04-01.')
-        this.reset(stamp)
+        this.game = new Engine(blank(stamp))
         return this.run('inspect', [])
       }
       case 'setrolls':
@@ -202,14 +214,15 @@ export class OperatorLab {
         s.rolls = Math.max(0, (command === 'addrolls' ? s.rolls : 0) + whole(args[0], 1e12))
         e.badges()
         e.collect()
-        return s.rolls.toLocaleString() + ' lab rolls.'
+        return s.rolls.toLocaleString() + ' rolls.'
       case 'setluck':
       case 'addluck':
-        this.extra = Math.min(
+        e.adminLuck = Math.min(
           1e7,
-          Math.max(0, (command === 'addluck' ? this.extra : 0) + whole(args[0], 1e7)),
+          Math.max(0, (command === 'addluck' ? e.adminLuck || 0 : 0) + whole(args[0], 1e7)),
         )
-        return '+' + this.extra.toLocaleString() + '% lab luck.'
+        e.refresh()
+        return '+' + e.adminLuck.toLocaleString() + '% luck.'
       case 'givetitle':
       case 'addtitle': {
         const t = this.find(args.slice(0, -1))
@@ -219,44 +232,33 @@ export class OperatorLab {
       }
       case 'givealltitles':
         for (const t of collection) if (!t.r.pass && !s.owned[t.id]) this.put(t, 1)
-        return collection.length - 1 + ' distinct titles available in the lab.'
+        return collection.length - 1 + ' distinct titles available.'
       case 'roll': {
         const count = args.length ? amount(args[0], 1000) : 1
-        let last, bonus, pool, table
         for (let i = 0; i < count; i++) {
-          const next = Math.max(s.clock, s.next)
-          e.move(next)
-          const m = e.m
-          if (this.extra && (bonus !== m.luck || pool !== e.calendar.key)) {
-            bonus = m.luck
-            pool = e.calendar.key
-            table = compile(bonus + this.extra, pool)
-          }
-          const selected = this.forced || sample(table || e.table, s.rolls + 1, m.descendent)
-          this.forced = null
-          e.roll(next, false, selected)
-          last = selected.name
-          e.results = []
-          e.notes = []
+          if (e !== this.live) e.move(Math.max(s.clock, s.next))
+          e.roll(s.clock, false)
         }
-        return count + ' lab rolls · Last result ' + last
+        // A bulk command should never block the UI with hundreds of reveals.
+        if (count > 1) e.results = e.results.filter((h) => h.roll === s.rolls)
+        return count + ' rolls · Last result ' + titles.get(s.history[0].id).name
       }
       case 'forcerolltitle': {
         const t = this.find(args)
         if (t.r.pass) throw Error('Seasoned is only awarded by the Unnamed Pass.')
-        this.forced = t
-        return 'Next lab roll · ' + t.name
+        e.forced = t
+        return 'Next roll · ' + t.name
       }
       case 'givepotion': {
-        const p = potion(args[0])
+        const p = potion(args.slice(0, -1).join(' '))
         if (!p) throw Error('Potion not found. Quote names with spaces.')
-        const n = amount(args[1])
+        const n = amount(args.at(-1))
         grant(s, { [p.id]: n })
         return p.name + ' ×' + n.toLocaleString()
       }
       case 'unlimitedpotions':
         for (const p of brews.values()) s.potions[p.id] = Math.max(1_000_000, s.potions[p.id] || 0)
-        return 'Lab potions refilled.'
+        return 'Potions refilled.'
       case 'givebuff':
       case 'removebuff':
         return this.buff(args, command === 'givebuff')
@@ -275,7 +277,41 @@ export class OperatorLab {
       case 'giveallachievements':
         for (const name of names.values()) e.unlock(name)
         e.refresh()
-        return names.size + ' achievements unlocked in the lab.'
+        return names.size + ' achievements unlocked.'
+    }
+  }
+}
+
+// Authentication and the active command target both live inside the game worker.
+export class OperatorSession {
+  async handle(game, { command, args }) {
+    if (command === 'code' || command === 'password') {
+      const allowed = command === 'code' || this.codeAccepted
+      this.codeAccepted = false
+      const ok = allowed && (await verifySecret(command, args[0]))
+      if (ok && command === 'code') this.codeAccepted = true
+      if (ok && command === 'password') this.controller = new OperatorLab(game)
+      return { ok: !!ok }
+    }
+    const lab = this.controller
+    if (!lab) return { text: 'Admin login required.' }
+    if (command === 'logout') {
+      lab.reset()
+      this.controller = null
+      return { text: 'Logged out.' }
+    }
+    if (lab.live !== game) this.controller = new OperatorLab(game)
+    try {
+      const target = this.controller
+      const result = target.run(command, args) ?? 'Unknown command. Type help.'
+      const simulation = target.game !== game
+      if (simulation) {
+        target.game.results = []
+        target.game.notes = []
+      }
+      return { text: (simulation ? 'Simulation · ' : '') + result, simulation }
+    } catch (error) {
+      return { text: error.message, error: true }
     }
   }
 }

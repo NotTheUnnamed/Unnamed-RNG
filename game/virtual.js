@@ -105,8 +105,16 @@ export class RewardRail {
     this.draw = this.draw.bind(this)
     this.box.addEventListener('scroll', this.draw, { passive: true })
     this.box.addEventListener('keydown', this.onKey)
+    this.box.addEventListener('wheel', this.onWheel, { passive: false })
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(scroller)
+  }
+  onWheel = (e) => {
+    if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+    const edge = this.box.scrollWidth - this.box.clientWidth
+    if (e.deltaY < 0 ? this.box.scrollLeft <= 0 : this.box.scrollLeft >= edge - 1) return
+    e.preventDefault()
+    this.box.scrollLeft += e.deltaY * [1, 20, this.box.clientWidth][e.deltaMode]
   }
   onKey = (event) => {
     if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.target !== this.box) return
@@ -116,6 +124,7 @@ export class RewardRail {
   destroy() {
     this.observer.disconnect()
     this.box.removeEventListener('keydown', this.onKey)
+    this.box.removeEventListener('wheel', this.onWheel)
     this.box.removeEventListener('scroll', this.draw)
   }
   set(count, start) {

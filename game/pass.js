@@ -1,34 +1,33 @@
-import { packs, seasoned } from './catalog.js'
+import { pools } from './rewards.js'
+import { seasoned } from './catalog.js'
 import { seasonAt, roman } from './calendar.js'
 
 export const passId = seasoned.entries[0].id
+// 5,831,000 XP is ~24.54 days at 400 ms per roll including milestone XP.
+export const newPass = (number) => ({ number, xp: 0, claimed: 0, curve: 2 })
+const overflowCost = 58300
 export function xpFor(level) {
   const n = Math.min(200, level)
-  return 20 * n + 2 * n * (n - 1) + (level - n) * 820
+  return 300 * n + 145 * n * (n - 1) + (level - n) * overflowCost
 }
 export function levelOf(xp) {
-  if (xp >= xpFor(200)) return 200 + Math.floor((xp - xpFor(200)) / 820)
-  return Math.floor((Math.sqrt(324 + 8 * xp) - 18) / 4)
+  if (xp >= xpFor(200)) return 200 + Math.floor((xp - xpFor(200)) / overflowCost)
+  return Math.floor((Math.sqrt(155 ** 2 + 580 * xp) - 155) / 290)
 }
-const regular = [
-  'luckyPotion',
-  'speedPotion',
-  'fortuneSpoid1',
-  'hasteSpoid1',
-  'hasteSpoid2',
-  'fortuneSpoid2',
-]
-const enhanced = [
-  'fortunePotion1',
-  'hastePotion1',
-  'basicPotion',
-  'decentPotion',
-  'fortunePotion2',
-  'hastePotion2',
-  'hasteSpoid3',
-  'fortuneSpoid3',
-]
-const premium = ['hellishPotion', 'masteryElixir', 'boundlessPotion', 'descendentPotion']
+export function legacyLevel(xp) {
+  return xp >= 83600
+    ? 200 + Math.floor((xp - 83600) / 820)
+    : Math.floor((Math.sqrt(324 + 8 * xp) - 18) / 4)
+}
+export function upgradePass(p) {
+  if (p.curve !== undefined) return
+  const level = legacyLevel(p.xp)
+  const cost = 20 + Math.min(level, 200) * 4
+  const start = level >= 200 ? 83600 + (level - 200) * 820 : 18 * level + 2 * level ** 2
+  const fraction = (p.xp - start) / cost
+  p.xp = xpFor(level) + Math.floor((xpFor(level + 1) - xpFor(level)) * fraction)
+  p.curve = 2
+}
 function mix(n) {
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
@@ -37,28 +36,28 @@ function mix(n) {
 export function reward(number, level) {
   const pos = level > 200 ? 201 + ((level - 201) % 100) : level
   const seed = mix(mix(number) ^ pos)
-  const best = pos % 100 === 0,
-    milestone = pos % 25 === 0
-  const tier = milestone ? premium : pos % 5 === 0 ? enhanced : regular
-  const amount = milestone
-    ? best
-      ? 15
-      : pos % 50 === 0
-        ? 10
-        : 5
-    : 2 + ((seed >>> 8) % 4) + Math.floor(pos / 75)
-  const items = { [tier[seed % tier.length]]: amount }
-  let pack
-  if (pos % 50 === 0) {
-    const id = best
+  const tier = pos % 100 === 0 ? 4 : pos % 25 === 0 ? 3 : pos % 5 === 0 ? 2 : seed % 2
+  const pool = pools[tier]
+  const drop = pool[(seed >>> 1) % pool.length]
+  const amount =
+    tier === 4
       ? pos === 200
-        ? 'Descended'
-        : 'WinterFest'
-      : ['Starter', 'Hasty', 'HalloweenFrights'][(number + pos / 50) % 3]
-    pack = packs.get('potionTransaction' + id)
-    for (const [key, n] of Object.entries(pack.items)) items[key] = (items[key] || 0) + n
+        ? 3
+        : 1 + ((seed >>> 9) % 3)
+      : tier === 3
+        ? pos % 50 === 0
+          ? 2
+          : 1
+        : tier === 0
+          ? 5 + Math.floor(pos / 40)
+          : drop.quantity
+  return {
+    level,
+    grade: drop.grade,
+    items: { [drop.id]: amount },
+    milestone: tier >= 3,
+    exclusive: level === 200,
   }
-  return { level, items, pack, milestone, exclusive: level === 200 }
 }
 export function grant(s, items, times = 1) {
   for (const [key, n] of Object.entries(items))
@@ -90,9 +89,9 @@ export function transition(s, now) {
   if (number <= s.pass.number) return
   const auto = claim(s)
   const { number: old, xp, claimed: level } = s.pass
-  s.archive.unshift({ number: old, xp, level, auto })
+  s.archive.unshift({ number: old, xp, level, auto, curve: 2 })
   s.archive.length = Math.min(60, s.archive.length)
-  s.pass = { number, xp: 0, claimed: 0 }
+  s.pass = newPass(number)
   s.announcement =
     'Season ' +
     roman(number) +

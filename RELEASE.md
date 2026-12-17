@@ -8,9 +8,17 @@ The startup checks the actual files before opening the menu. A fresh browser dow
 
 Individual copies use paged records in IndexedDB. V1 copies retain their recorded roll and luck wherever the original save provided them. V1 had no acquisition timestamps. The first v2 build also collapsed duplicates into counts, so those imported copies have blank acquisition fields. Newly obtained copies record the live UTC time, roll and luck. A portable export contains these pages in addition to the checksummed save. Physical storage grows with the number of kept copies, while paging keeps the visible inventory and active writes bounded. The import dialog currently accepts files up to 768 MB.
 
-Daily quests reset at midnight UTC. Each completed day advances the streak, each seventh completed day compounds rewards by 10%, and an incomplete day clears the streak. Completed rewards are collected at rollover if still unclaimed. The guest terminal’s archive has no progression rewards. The legacy two-step prompt unlocks the admin lab for that tab. Lab commands use an in-memory simulation and cannot modify the player’s save.
+Daily quests reset at midnight UTC. Each completed day advances the streak, each seventh completed day compounds rewards by 10%, and an incomplete day clears the streak. Completed rewards are collected at rollover if still unclaimed. The guest terminal’s archive has no progression rewards. Completing the fourth objective deposits one Potion Crate immediately. The visible odds come from the same table that selects the prize. Opening a crate saves its prize before the reel plays, so closing the dialog cannot change the result.
 
-### Local follow-up verification
+The legacy two-step prompt now opens the live local game. Grants, roll changes and inventory edits persist. Use `simulate <UTC date>` to try commands in isolation. Reset returns to live play. Logout clears session luck and pending forced rolls.
+
+Equipped titles have music, with theme selections from the existing library for classes without a dedicated track. The reveal duration rises with effective rarity and reaches 14 seconds for Equinox. Reduced motion retains a short reveal. The creator card looks up Discord profile media using the creator’s fixed ID, including on static hosts.
+
+### Progression and interface verification
+
+The core suite checks pass thresholds, migration, every possible crate ticket, one-time claims, live admin changes and class order. At 400 ms per roll, a rotation of 178 eligible titles from 1 in 300 through 1 in 10,000 reached level 200 after 5,299,320 rolls, or 24.53 days. Chromium checks cover the reward reel, settings, storage, buff controls, synthetic admin login, mobile layouts and cached playback. The preview studio checks song coverage for all 779 titles and samples the special scenes.
+
+### Earlier local build verification
 
 - All 17 Node tests passed. New cases cover every daily objective, stale rerolls, streak rollover and compounded payouts, plus acquisition and lock data across 20,000 packed copies.
 - A browser round-trip verified a 300-copy portable export, duplicate copies with separate values, locks, equipped copies, discard, restore and metadata on a new roll.
@@ -28,9 +36,9 @@ The five legacy bundles each have one final claim, even if you claimed them in v
 
 Season I starts **16 December 2026 at 00:00 UTC** and ends **16 February 2027 at 00:00 UTC**. Each new season starts a multiple of two calendar months from the release date. Annual events use their own UTC calendar.
 
-Each roll gives 1 XP. A first discovery adds 10 XP and every thousandth roll adds 100 XP. Level 1 takes 20 XP and each subsequent level costs 4 XP more through level 200. Level 200 takes 83,600 XP in all. Later levels cost 820 XP each.
+Each roll gives 1 XP. A first discovery adds 10 XP and every thousandth roll adds 100 XP. Level 1 takes 300 XP and each subsequent level costs 290 XP more through level 200. Level 200 takes 5,831,000 XP in all. Later levels cost 58,300 XP each. Existing saves keep their level, fractional progress and claim history. Achievement collector speed increases in steps of 5% up to 30%. The existing collector luck values and title probability tables remain unchanged.
 
-Selecting an earned level collects everything unclaimed through that level. Every fifth level upgrades the reward pool. Each 25th level includes premium potions. Bundles only occur at multiples of 50, with Winter Fest and Descended reserved for multiples of 100. At level 200 the first claim permanently unlocks **Seasoned — Unnamed's Pass Exclusive**. Later seasons add a completion and the other rewards. Overflow repeats a season-specific 100-level cycle. The worker can grant whole cycles in one operation.
+Selecting an earned level collects everything unclaimed through that level. Ordinary levels give common or uncommon potions. Every fifth level gives a rare reward, every 25th gives a legendary reward and every 100th gives one or more mythics. Each season has one shared reward schedule. At level 200 the first claim permanently unlocks **Seasoned — Unnamed's Pass Exclusive**. Later seasons add a completion and the other rewards. Overflow repeats a season-specific 100-level cycle. The worker can grant whole cycles in one operation.
 
 At rollover the game claims earned rewards, stores a summary and moves directly to the correct season. It keeps 60 summaries, skips intervening empty seasons and retains the lifetime completion count. The recent roll log holds 80 results. Inventory stacks, first discoveries and equipment persist independently.
 
@@ -67,7 +75,7 @@ Luck filters groups below the multiplier and increases eligible checks outside t
 - The first build preserved duplicate totals and first discoveries. The local follow-up keeps v1 copies and their available metadata separately, including individual locks. Unmatched records stay in the save for review. Admin access requires the original two-step prompt each new tab session. Migration was exercised with representative fixtures. Individual player saves may contain additional variations.
 - The game samples same-origin HTTP time when available and falls back to the device clock. A saved time floor and monotonic session time protect against backward adjustments. A large forward clock error can move a save into a later season. A local checksum detects accidental damage. It cannot prevent intentional editing or reconcile independent devices, copied profiles or erased storage.
 - While Auto Roll is running, a suspended tab can catch up when execution resumes. Closing or discarding the tab ends the session. Pending background work since the last committed save can be lost on abrupt termination. There is no offline reward grant for time spent away.
-- The static deployment uses the bundled creator profile. The optional authenticated Discord function was checked with simulated responses. No production bot credential or deployed profile service was available.
+- The original static release used the bundled creator profile. The optional authenticated Discord function was checked with simulated responses. No production bot credential or deployed profile service was available.
 
 ## Original v2 build verification on 16 December 2026
 

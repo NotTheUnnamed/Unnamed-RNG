@@ -453,8 +453,7 @@ section {
   font-size: 1.5rem;
   letter-spacing: -0.02em;
 }
-#hud small i,
-#effects i {
+#hud small i {
   color: var(--gold);
 }
 #passMini {
@@ -465,21 +464,6 @@ section {
 #passMini .progress {
   grid-column: 1/-1;
 }
-#effects {
-  position: absolute;
-  right: 0;
-  top: 7%;
-  display: grid;
-  gap: 0.3rem;
-  justify-items: end;
-  max-height: 45%;
-  overflow-y: auto;
-}
-#effects button {
-  font-size: 0.85rem;
-  background: #090919bb;
-}
-#effects img,
 #drops img {
   width: 2rem;
   height: 2rem;
@@ -1104,21 +1088,6 @@ body:not(.contrast) .rarity {
   background-clip: text;
   color: transparent;
 }
-#activeBuffs {
-  display: flex;
-  gap: 0.45rem;
-  overflow: auto;
-  flex: none;
-}
-#activeBuffs button {
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-#activeBuffs img {
-  width: 1.65rem;
-  height: 1.65rem;
-  object-fit: contain;
-}
 @media (max-width: 1250px) {
   .inside #brand span {
     display: none;
@@ -1188,9 +1157,6 @@ body:not(.contrast) .rarity {
   }
   .controls {
     bottom: 4%;
-  }
-  #effects {
-    max-width: 25%;
   }
 }
 @media (max-aspect-ratio: 4/5) and (min-height: 541px) {
@@ -1323,18 +1289,6 @@ body:not(.contrast) .rarity {
   }
   #auto {
     min-height: 44px;
-  }
-  #effects {
-    top: 1%;
-    width: 100%;
-    max-width: 100%;
-    display: flex;
-    overflow-x: auto;
-    max-height: 4rem;
-  }
-  #effects button {
-    flex: none;
-    padding: 0.2rem 0.4rem;
   }
   #drops {
     bottom: 24%;
@@ -1520,14 +1474,6 @@ body:not(.contrast) .rarity {
   #passMini {
     bottom: 2%;
   }
-  #effects {
-    top: 0;
-    max-width: 20%;
-  }
-  #effects button {
-    padding: 0.1rem;
-    font-size: 0.75rem;
-  }
   .passHero {
     padding: 0.35rem 0.5rem;
   }
@@ -1599,15 +1545,6 @@ body:not(.contrast) .rarity {
   #stage .prompt {
     font-size: 1.4rem;
     margin-top: 14vh;
-  }
-  #effects {
-    max-height: 55%;
-    display: block;
-    max-width: 18%;
-  }
-  #effects button {
-    min-height: 44px;
-    font-size: 0.7rem;
   }
   #drops {
     top: 0;

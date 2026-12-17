@@ -24,7 +24,7 @@ export function stockView() {
     '<input type="search" id="stockSearch" aria-label="Search stored titles" placeholder="Search titles" value="' +
     esc(copyPrefs.search) +
     '"></label><select id="stockSort" aria-label="Sort stored titles">' +
-    ['Rarity', 'Name']
+    ['Rarity', 'Class', 'Name']
       .map((n) => '<option' + (n === copyPrefs.sort ? ' selected' : '') + '>' + n + '</option>')
       .join('') +
     '</select><button data-do="copyFilter" aria-pressed="' +
@@ -115,7 +115,7 @@ export function passView(s) {
   const period = season(s.pass.number)
   return (
     '<section class="seasonBoard"><div class="seasonHeader">' +
-    '<div><p class="kicker">Unnamed Pass</p><h2>Season ' +
+    '<div><p class="kicker">Unnamed’s Pass</p><h2>Season ' +
     roman(s.pass.number) +
     '</h2><div class="seasonDates">' +
     date(period.start) +
@@ -159,18 +159,22 @@ export function railCard(s, level) {
     btn(
       'preview',
       '<span class="rail-icon"><img loading="lazy" src="' +
-        (award.exclusive ? 'art/seasoned.webp' : item(award.pack?.image || brew.image)) +
+        (award.exclusive ? 'art/seasoned.webp' : item(brew.image)) +
         '" alt=""><strong>' +
-        (award.exclusive ? '' : award.pack ? icon('box-open') : '×' + n) +
+        (award.exclusive ? '' : '×' + n) +
         '</strong></span><b>' +
-        (award.exclusive ? 'Seasoned' : award.pack ? award.pack.name : brew.name) +
-        '</b><small>' +
+        (award.exclusive ? 'Seasoned' : brew.name) +
+        '</b><span class="grade">' +
+        award.grade +
+        '</span><small>' +
         icon(state === 'Locked' ? 'lock' : state === 'Claimed' ? 'check' : 'gift') +
         ' ' +
         state +
         '</small>',
       level,
       'rail-button ' +
+        award.grade +
+        ' ' +
         state +
         (award.exclusive ? ' rail-exclusive' : '') +
         (award.milestone ? ' milestone' : ''),
@@ -216,6 +220,7 @@ export function questBoard(s, selected) {
           '" aria-pressed="' +
           (i === selected) +
           '" class="questRow' +
+          (current.claimed ? ' taken' : current.reward ? ' ready' : '') +
           (i === selected ? ' selected' : '') +
           '">' +
           '<span><b>' +
@@ -261,7 +266,15 @@ export function questBoard(s, selected) {
       '',
       !q.rerolls || !!slot.reward,
     ) +
-    '</div><small class="muted" title="Complete all four quests to extend the streak.">Every 7 days adds 10% to the reward multiplier.</small>' +
-    '</aside>'
+    '</div><small class="muted">Every 7 days adds 10% to the reward multiplier.</small>' +
+    '</aside><div class="questBonus between"><div>' +
+    icon('box-open') +
+    '<span><b>Daily bonus · 1 Potion Crate</b><small>' +
+    (q.complete
+      ? 'Added to your inventory'
+      : q.slots.filter((slot) => slot.reward).length + ' of 4 quests complete') +
+    '</small></span></div>' +
+    btn('crate', 'Crates · ' + num(s.crates), '', 'crateButton') +
+    '</div>'
   )
 }

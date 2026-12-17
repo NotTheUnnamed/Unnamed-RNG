@@ -1,0 +1,1083 @@
+/* Shared V2 controls and reward colors */
+:root {
+  --frost: #95d8ff;
+  --mint: #70f1be;
+  --amber: #ffcc83;
+  --rim: #b6d7ff26;
+  --inset: #080f20ad;
+}
+.Common {
+  --grade: #bcd1ee;
+}
+.Uncommon {
+  --grade: #68e9bb;
+}
+.Rare {
+  --grade: #78bdff;
+}
+.Legendary {
+  --grade: #ffbd63;
+}
+.Mythic {
+  --grade: #e9a0ff;
+}
+.luck {
+  --stat: var(--mint);
+}
+.speed {
+  --stat: #81d9ff;
+}
+.grade,
+.separator {
+  font-size: 0.7rem;
+  letter-spacing: 0.115em;
+  text-transform: uppercase;
+  font-weight: 760;
+  color: var(--grade, var(--amber));
+}
+.separator {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.separator::after {
+  content: '';
+  height: 1px;
+  background: var(--rim);
+  flex: 1;
+}
+#brand {
+  gap: 0.32rem;
+}
+#brand img {
+  width: 3.55rem;
+  height: 2.8rem;
+  object-fit: cover;
+}
+.copyBadges i,
+#modal [data-do='close'][aria-label],
+.storageTools > button,
+#consoleButton {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  flex: none;
+  aspect-ratio: 1;
+}
+.copyBadges i {
+  width: 1.85em;
+  height: 1.85em;
+  border: 1px solid var(--rim);
+  border-radius: 0.3rem;
+}
+#modal [data-do='close'][aria-label],
+.storageTools > button {
+  width: 44px;
+}
+#consoleButton {
+  width: 2.65rem;
+  min-height: 0;
+  height: 2.65rem;
+}
+#modal > .between {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rim);
+}
+#modal .actions {
+  gap: 0.6rem;
+}
+#modal .loot,
+.questDetail .loot,
+.badgeBoard .loot {
+  gap: 0.44rem;
+}
+.loot > span {
+  border: 1px solid var(--rim);
+  border-left: 3px solid var(--grade);
+  border-radius: 0.55rem;
+  padding: 0.42rem 0.6rem;
+  color: var(--grade);
+  font-size: 0.91rem;
+  background: var(--inset);
+  gap: 0.45rem;
+}
+.loot img {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* A real range input preserves keyboard, pointer capture and touch behavior. */
+input[type='range'] {
+  appearance: none;
+  width: clamp(8rem, 23vw, 17rem);
+  height: 2.75rem;
+  margin: 0;
+  min-width: 0;
+  cursor: pointer;
+  background: linear-gradient(90deg, #6097ff, var(--frost) var(--fill), #344769 var(--fill)) center /
+    100% 0.42rem no-repeat;
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.18rem;
+  height: 1.18rem;
+  border-radius: 50%;
+  border: 3px solid #eaf9ff;
+  background: #5798f6;
+  box-shadow:
+    0 0 0 4px #69ccff24,
+    0 2px 6px #010b29b0;
+}
+input[type='range']::-moz-range-thumb {
+  width: 0.82rem;
+  height: 0.82rem;
+  border-radius: 50%;
+  border: 3px solid #eaf9ff;
+  background: #5798f6;
+  box-shadow:
+    0 0 0 4px #69ccff24,
+    0 2px 6px #010b29b0;
+}
+.options output {
+  width: 4.25rem;
+  flex: none;
+  text-align: center;
+  padding: 0.4rem 0.25rem;
+  font-size: 0.89rem;
+  color: var(--frost);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0.5rem;
+  border: 1px solid var(--rim);
+  background: var(--inset);
+}
+.choice {
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+}
+.choice button[role='combobox'] {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.58rem 0.82rem;
+  border: 1px solid #88b7ec52;
+  border-radius: 0.6rem;
+  background: linear-gradient(#182947, #101932);
+  font-size: 0.92rem;
+}
+.choice button[role='combobox']:is(:hover, [aria-expanded='true']) {
+  background: #203459;
+  border-color: var(--frost);
+}
+.choice button[role='combobox'] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choice i {
+  font-size: 0.77em;
+  color: var(--frost);
+  flex: none;
+  transition: transform 0.18s;
+}
+.choice [aria-expanded='true'] i {
+  transform: rotate(180deg);
+}
+.choiceList {
+  position: fixed;
+  z-index: 60;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-width: min(92vw, 30rem);
+  border-radius: 0.8rem;
+  padding: 0.32rem;
+  background: linear-gradient(150deg, #1b2d4e, #10172c);
+  border: 1px solid #83b4ec66;
+  box-shadow: 0 12px 36px #030612b8;
+}
+.choiceList [role='option'] {
+  padding: 0.66rem 0.75rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 0.5rem;
+  gap: 1rem;
+  font-size: 0.92rem;
+}
+.choiceList [aria-selected='true'] {
+  color: var(--frost);
+  font-weight: 700;
+}
+.choiceList [aria-selected='true']::after {
+  content: '✓';
+}
+.choiceList .highlight {
+  background: #314974;
+}
+.choiceList [role='option']:hover {
+  background: #385986;
+}
+.categories,
+.options {
+  border: 1px solid var(--rim);
+}
+.categories {
+  border-radius: 1rem;
+  padding: 0.48rem;
+  background: #0a1428be;
+  scrollbar-width: thin;
+  gap: 0.18rem;
+}
+.options {
+  gap: 0.5rem;
+  background: linear-gradient(140deg, #1a2b4af5, #0a1226ed);
+}
+.options > h3 {
+  color: var(--amber);
+  font-size: 1.25rem;
+  padding-bottom: 0.7rem;
+}
+.options > .line {
+  flex: none;
+  gap: 1rem;
+  padding: 0.75rem 0.2rem;
+  border-bottom: 1px solid var(--rim);
+}
+.options > .line > span:first-child {
+  font-weight: 550;
+}
+.options > .line > .row {
+  min-width: 0;
+  gap: 0.85rem;
+}
+.options > .actions {
+  padding-block: 0.7rem;
+}
+.options .choice {
+  min-width: min(9rem, 38vw);
+}
+.options > p {
+  line-height: 1.55;
+  font-size: 0.93rem;
+}
+.settings {
+  gap: 1rem;
+}
+
+/* Keep the first five effects pinned to the right as their timers expire. */
+#buffDock {
+  position: relative;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.24rem;
+  min-width: 0;
+  flex: none;
+}
+#buffDock:empty,
+#buffDock[hidden] {
+  display: none;
+}
+.footer-tools {
+  position: relative;
+}
+#buffDock.expanded {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  width: min(94vw, 32rem);
+  padding: 0.6rem;
+  background: #0b142bf7;
+  border: 1px solid #78aeec75;
+  border-radius: 0.85rem;
+  flex-wrap: wrap-reverse;
+  box-shadow: 0 12px 36px #0008;
+  max-height: 50dvh;
+  overflow: auto;
+}
+#buffDock button {
+  width: clamp(2.2rem, 3.45vw, 3.12rem);
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  min-width: 0;
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transform-origin: center;
+  border: 1px solid var(--rim);
+  background: radial-gradient(ellipse at bottom, #304872aa, #0b1226eb);
+  border-radius: 0.55rem;
+}
+#buffDock .buffIcon {
+  border-color: color-mix(in srgb, var(--stat) 46%, transparent);
+}
+#buffDock button:is(:hover, :focus-visible) {
+  background: #334d77;
+  border-color: var(--frost);
+}
+#buffDock img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: brightness(1.23);
+}
+#buffDock .buffIcon small:not(:empty) {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  background: #020712d9;
+  border-radius: 0.32rem;
+  font-size: 0.64rem;
+  color: white;
+  font-weight: 650;
+  padding: 0.04rem 0.19rem;
+}
+#buffDock.paused img {
+  filter: grayscale(0.86);
+  opacity: 0.62;
+}
+#buffDock .moreBuffs {
+  gap: 0;
+  align-content: center;
+  color: var(--frost);
+}
+#buffDock .moreBuffs small {
+  font-size: 0.59rem;
+  white-space: nowrap;
+}
+#buffTip {
+  position: fixed;
+  z-index: 26;
+  pointer-events: none;
+  width: min(17rem, 92vw);
+  border-radius: 0.7rem;
+  padding: 0.86rem 1rem;
+  background: linear-gradient(140deg, #1b2c4d, #0b1329);
+  border: 1px solid var(--rim);
+  border-top: 2px solid var(--stat);
+  box-shadow: 0 10px 24px #060819b3;
+}
+#buffTip b,
+#buffTip strong {
+  display: block;
+}
+#buffTip b {
+  border-bottom: 1px solid var(--rim);
+  padding-bottom: 0.46rem;
+}
+#buffTip strong {
+  color: var(--stat);
+  margin: 0.48rem 0 0.2rem;
+}
+#buffTip small,
+.brewNote {
+  color: #bfcee7;
+}
+
+/* Potion and reward panels */
+.brew {
+  padding: 0.65rem;
+  border-top: 2px solid var(--grade);
+  gap: 0.26rem;
+}
+.brew > small:not(.grade) {
+  color: var(--stat);
+  font-size: 0.85rem;
+}
+.brew > .between {
+  border-top: 1px solid var(--rim);
+  padding-top: 0.55rem;
+  margin-top: 0.35rem;
+  justify-content: center;
+  width: 100%;
+  gap: 0.4rem;
+}
+.brew > .between span {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+}
+.brew > .between button {
+  min-height: 2.3rem;
+  padding: 0.45rem 0.58rem;
+}
+.brewInfo {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  align-items: center;
+  border-radius: 0.8rem;
+  border: 1px solid var(--rim);
+  background: var(--inset);
+  overflow: hidden;
+}
+.brewArt {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--grade) 22%, transparent),
+    transparent
+  );
+  border-right: 1px solid var(--rim);
+}
+.brewArt .bottle {
+  width: 6rem;
+  height: 6rem;
+  filter: drop-shadow(0 0.45rem 0.6rem #0007);
+}
+.brewInfo dl {
+  padding: 0.2rem 1rem;
+  margin: 0;
+  min-width: 0;
+}
+.brewInfo dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.32rem;
+  padding: 0.92rem 0;
+}
+.brewInfo dl > div + div {
+  border-top: 1px solid var(--rim);
+}
+.brewInfo dt {
+  color: #ceddf5;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.brewInfo dd {
+  margin: 0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.brewInfo dl i,
+.brewInfo dd {
+  color: var(--frost);
+}
+.brewInfo dl > div:first-child :is(i, dd) {
+  color: var(--stat);
+}
+.brewInfo dl > div:last-child :is(i, dd) {
+  color: var(--amber);
+}
+.brewNote {
+  line-height: 1.45;
+}
+.potionActions #amount {
+  width: 5rem;
+}
+.potionActions button {
+  flex: auto;
+}
+.crateButton,
+.crateHeader > span,
+.questBonus i {
+  color: var(--amber);
+}
+.crateButton {
+  background: #342639;
+  border-color: #d9a66570;
+}
+.crateHeader,
+.questBonus > div {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.crateHeader > span,
+.questBonus i {
+  font-size: 1.64rem;
+}
+.crateHeader small,
+.questBonus small {
+  display: block;
+  margin-top: 0.22rem;
+  color: var(--dim);
+}
+.oddsList {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.38rem;
+  max-height: 42dvh;
+  overflow: auto;
+}
+.prize {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-content: start;
+  text-align: center;
+  gap: 0.12rem;
+  border-radius: 0.5rem;
+  padding: 0.52rem 0.25rem;
+  background: var(--inset);
+  border-bottom: 2px solid var(--grade);
+  font-size: 0.8rem;
+  background-image: radial-gradient(
+    ellipse at bottom,
+    color-mix(in srgb, var(--grade) 16%, transparent),
+    transparent
+  );
+}
+.prize img {
+  width: 3.4rem;
+  height: 3.4rem;
+  object-fit: contain;
+}
+.prize small,
+.win small,
+.prize span {
+  color: var(--grade);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.prize b {
+  min-height: 2.45em;
+}
+.reel {
+  position: relative;
+  overflow: hidden;
+  padding: 1.2rem 0;
+  border-block: 1px solid var(--rim);
+  background: #060d20;
+}
+.reelStrip {
+  display: flex;
+  position: relative;
+  left: 50%;
+  width: 7.85rem;
+}
+.reelStrip .prize {
+  width: 100%;
+  border-inline: 3px solid #060d20;
+}
+.reelStrip img {
+  width: 5rem;
+  height: 5rem;
+}
+.reel::before,
+.reel::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  border: 0.68rem solid transparent;
+  border-top-color: var(--amber);
+  z-index: 1;
+}
+.reel::after {
+  transform: translateX(-50%) rotate(180deg);
+  top: auto;
+  bottom: 0;
+}
+.prize.winner {
+  outline: 2px solid var(--grade);
+  outline-offset: -2px;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--grade) 38%, transparent);
+}
+.win {
+  min-height: 5rem;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.4rem;
+  color: var(--grade);
+}
+.win + .actions {
+  justify-content: center;
+}
+
+/* Daily and achievement ledgers */
+[data-page='quests'] #page,
+[data-page='pass'] #page {
+  justify-content: safe center;
+}
+.questBoard,
+.seasonBoard {
+  border-radius: 1rem;
+}
+.questHeader {
+  background: linear-gradient(110deg, #1e3356, #211f3e);
+  padding: 1rem 1.3rem;
+}
+.questHeader strong {
+  color: var(--frost);
+}
+.questList {
+  padding: 0.85rem;
+  gap: 0.62rem;
+}
+.questDetail {
+  padding: 1.15rem;
+  gap: 0.85rem;
+  background: linear-gradient(#13203b, #0d152a);
+}
+.questDetail h3 {
+  line-height: 1.34;
+  font-size: 1.15rem;
+}
+.questDetail .kicker {
+  padding-top: 0.84rem;
+  border-top: 1px solid var(--rim);
+}
+.questRow {
+  padding: 0.78rem 0.9rem;
+  border-radius: 0.6rem;
+  gap: 0.65rem;
+}
+.questRow > i {
+  place-self: center;
+}
+.questRow.selected,
+.badgeRow.selected {
+  background: linear-gradient(105deg, #1e3b61, #152541);
+  border-color: #77bfff;
+}
+.questRow.taken i,
+.taken .badgeState {
+  color: var(--mint);
+}
+.questRow.ready i,
+.ready .badgeState {
+  color: var(--amber);
+}
+.questRow.taken .progress b,
+.taken .progress b {
+  background: linear-gradient(90deg, #35b39e, var(--mint));
+}
+.questRow.ready .progress b,
+.ready .progress b {
+  background: linear-gradient(90deg, #f09366, var(--amber));
+}
+.questBonus {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--rim);
+  background: linear-gradient(115deg, #392a3c, #161b34);
+  padding: 0.82rem 1.25rem;
+}
+.questBonus b {
+  color: #ffe1ac;
+}
+.badgeBoard {
+  min-height: 0;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(15rem, 31%) minmax(0, 1fr);
+  border: 1px solid var(--board-metal);
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #0c1428ed;
+}
+#badgeDetail,
+.badgeShelf {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+}
+#badgeDetail {
+  overflow: auto;
+  background: linear-gradient(#172745, #10182d);
+  border-right: 1px solid var(--rim);
+}
+#badgeDetail button {
+  margin-top: auto;
+  flex: none;
+}
+.badgeHero {
+  padding: 1.3rem 0.2rem;
+  text-align: center;
+  background: radial-gradient(ellipse, #3563a04d, transparent 75%);
+}
+.badgeHero i {
+  color: var(--amber);
+  font-size: 2.35rem;
+}
+.badgeHero h3 {
+  margin: 0.85rem 0 0.42rem;
+  font-size: 1.3rem;
+}
+.badgeHero small,
+.badgeText small,
+.permanent small {
+  color: #bfcee7;
+}
+.permanent {
+  font-size: 0.9rem;
+  display: grid;
+  gap: 0.26rem;
+}
+.permanent b {
+  color: var(--mint);
+}
+.badgeShelf {
+  gap: 0.7rem;
+  padding-right: 0.55rem;
+}
+.badgeShelf .stockSearch {
+  margin-right: 0.45rem;
+  flex: none;
+}
+.badgeShelf .scroll {
+  flex: 1;
+  scrollbar-width: thin;
+}
+.badgeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  text-align: left;
+  padding: 0.65rem 1rem;
+  background: linear-gradient(110deg, #182943, #101a31);
+  font-weight: 500;
+  gap: 0.45rem;
+}
+.badgeText {
+  display: grid;
+  gap: 0.18rem;
+}
+.badgeText b,
+.badgeText small {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.badgeState {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--frost);
+}
+.badgeState i {
+  margin-left: 0.45rem;
+}
+.badgeRow .progress {
+  grid-column: 1/-1;
+  margin: 0;
+  height: 0.3rem;
+}
+.seasonHeader {
+  background: linear-gradient(115deg, #382e5ccc, #16203f66);
+}
+.seasonExperience {
+  padding-top: 0.88rem;
+  border-top: 1px solid var(--rim);
+}
+.seasonExperience strong {
+  color: #ffda9f;
+}
+.seasonExperience small {
+  color: #d1e6ff;
+}
+.rail-track {
+  min-height: 14.05rem;
+}
+.rail-button {
+  height: 10.8rem;
+  padding: 0.48rem;
+  border-radius: 0.65rem;
+  gap: 0.24rem;
+  grid-template-rows: 4.7rem minmax(2rem, 1fr) auto auto;
+  border-top: 2px solid var(--grade);
+}
+.rail-icon {
+  border-radius: 0.38rem;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--grade) 22%, #121d36), #090f20);
+  border: none;
+}
+.rail-icon strong {
+  font-size: 0.82rem;
+  color: var(--grade);
+  text-shadow: 0 1px 3px #000;
+}
+.rail-button .grade {
+  letter-spacing: 0.08em;
+  font-size: 0.63rem;
+}
+.rail-button small {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding-top: 0.26rem;
+}
+.rail-button small i {
+  width: 1em;
+}
+.rail-button.Available {
+  background: #3c3145;
+}
+.rail-button.Claimed {
+  background: #122a32;
+}
+.rail-button.Claimed small {
+  color: var(--mint);
+}
+
+@font-face {
+  font-family: OrbitBrands;
+  src: url(../art/fa-brands-400.woff2) format('woff2');
+}
+.fa-brands {
+  font: normal 400 1.3em/1 OrbitBrands;
+  text-align: center;
+}
+.fa-brands:before {
+  content: var(--fa);
+}
+.creatorProfile h3 {
+  margin-top: 0.8rem;
+}
+.creatorProfile p {
+  margin: 1rem 0;
+}
+.creatorLinks {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.65rem;
+}
+.creatorLinks .discord {
+  background: #4754c4;
+}
+.creatorLinks .simulator {
+  grid-column: 1/-1;
+  background: linear-gradient(#ffe995, #ffc537);
+  color: #3a2508;
+  border-color: #ffe993;
+  font-weight: 740;
+}
+.creatorLinks .simulator:hover {
+  background: #ffe785;
+  color: #312005;
+}
+.simulator img {
+  width: 1.7rem;
+  filter: drop-shadow(0 0 0.14rem #502908);
+}
+.avatar canvas.deco {
+  display: block;
+  aspect-ratio: 1;
+}
+
+@media (max-width: 1050px) {
+  footer:has(.buffIcon) #by :is(span, i) {
+    display: none;
+  }
+  footer:has(.buffIcon) .version {
+    font-size: 0.77rem;
+    text-align: left;
+  }
+  .badgeHero {
+    padding: 0.5rem 0;
+  }
+}
+@media (max-width: 760px) {
+  .choice button[role='combobox'] {
+    font-size: 0.82rem;
+    gap: 0.3rem;
+    padding: 0.45rem;
+  }
+  .filter .choice button {
+    grid-area: auto;
+  }
+  footer:has(.buffIcon) .version {
+    display: none;
+  }
+  footer:has(.buffIcon) .footer-tools {
+    width: 100%;
+  }
+  footer:has(.buffIcon) #by {
+    margin-left: auto;
+  }
+  #buffDock button {
+    width: min(10.35vw, 2.7rem);
+  }
+  #buffDock {
+    gap: 0.18rem;
+  }
+  #brand img {
+    width: 2.8rem;
+    height: 2.45rem;
+  }
+  .options .line:has(input[type='range']) {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .options .line:has(input[type='range']) .row {
+    max-width: 100%;
+    width: 100%;
+  }
+  .options input[type='range'] {
+    flex: 1;
+  }
+  .settings {
+    gap: 0.6rem;
+  }
+  .categories {
+    padding: 0.3rem 0.45rem;
+  }
+  .questDetail,
+  .questList,
+  .questHeader,
+  .questBonus {
+    padding: 0.75rem;
+  }
+  .questBonus > div {
+    gap: 0.65rem;
+  }
+  .questBonus button {
+    white-space: nowrap;
+    padding-inline: 0.55rem;
+  }
+  .questRow {
+    gap: 0.42rem;
+    padding: 0.6rem;
+  }
+  .questDetail {
+    gap: 0.52rem;
+  }
+  .questDetail .kicker {
+    padding-top: 0.42rem;
+  }
+  .badgeBoard {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(10rem, 1fr);
+    overflow: auto;
+  }
+  #badgeDetail {
+    padding: 0.75rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    border: none;
+    border-bottom: 1px solid var(--rim);
+  }
+  #badgeDetail .separator,
+  .badgeHero i {
+    display: none;
+  }
+  .badgeHero {
+    text-align: left;
+    grid-column: 1/-1;
+    padding: 0;
+  }
+  .badgeHero h3 {
+    font-size: 1.04rem;
+    margin: 0 0 0.2rem;
+  }
+  .badgeShelf {
+    padding: 0.6rem 0.38rem;
+    gap: 0.5rem;
+  }
+  .badgeShelf .stockSearch {
+    margin: 0 0.22rem;
+  }
+  .badgeRow {
+    padding: 0.55rem;
+    font-size: 0.88rem;
+  }
+  .badgeRow .badgeState {
+    font-size: 0.76rem;
+  }
+  .badgeState i {
+    margin: 0;
+  }
+  .badgeBoard .loot > span {
+    font-size: 0.79rem;
+    padding: 0.2rem;
+  }
+  .permanent {
+    grid-column: 1/-1;
+    grid-row: 3;
+    font-size: 0.77rem;
+  }
+  .permanent small {
+    display: none;
+  }
+  #badgeDetail button {
+    margin: 0;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.83rem;
+  }
+  .oddsList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .brew > .between {
+    gap: 0.34rem;
+    flex-wrap: wrap;
+  }
+  .brew > .between button {
+    padding: 0.35rem 0.45rem;
+  }
+  .brewInfo dl {
+    padding-inline: 0.6rem;
+  }
+  .brewInfo dt {
+    font-size: 0.81rem;
+  }
+  .brewArt .bottle {
+    width: 4.8rem;
+    height: 4.8rem;
+  }
+  .brewArt .grade {
+    font-size: 0.61rem;
+  }
+  .heading:has(.crateButton) {
+    flex-wrap: wrap;
+    gap: 0.38rem;
+  }
+  .heading:has(.crateButton) .actions {
+    gap: 0.34rem;
+  }
+  .heading:has(.crateButton) button {
+    font-size: 0.81rem;
+    padding: 0.4rem 0.55rem;
+  }
+  .creatorLinks {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  body.inside:has(.buffIcon) #shell {
+    --foot: 3.1rem;
+  }
+  body.inside:has(.buffIcon) header {
+    padding-right: 0;
+  }
+  footer:has(.buffIcon) {
+    position: static;
+    justify-content: end;
+    height: auto;
+  }
+  .storageBoard {
+    min-height: 18rem;
+  }
+  body.inside:has(.buffIcon) #terminal:not(.expanded) {
+    bottom: calc(7.3rem + var(--keyboard-offset));
+  }
+  footer:has(.buffIcon) .version {
+    display: none;
+  }
+  #buffDock button {
+    width: 2.25rem;
+  }
+  .badgeBoard {
+    min-height: 18rem;
+  }
+}

@@ -20,9 +20,11 @@ async function refresh(token) {
     next = Date.now() + 3600000
     return
   }
-  const { username, global_name, avatar, banner, avatar_decoration_data, accent_color } =
+  const { id, username, global_name, avatar, banner, avatar_decoration_data, accent_color } =
     await response.json()
+  if (id !== user) return
   cache = {
+    id,
     username,
     global_name,
     avatar,

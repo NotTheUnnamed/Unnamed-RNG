@@ -2,6 +2,8 @@ import { art, item, track } from './catalog.js'
 import { motifs } from './motifs.js'
 import { palettes } from './palettes.js'
 import { byEvent } from './calendar.js'
+import { song, beats } from './music.js'
+import { spectacle, specialScene } from './spectacle.js'
 import { esc } from './views.js'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -21,26 +23,28 @@ const rareColors = {
   shenviiBgImg: '#ed92be',
   expBgImg: '#fb3d79',
 }
+// Leave a short tail on stingers so even long reveals have continuous audio.
+const cueEnd = { unknownCutscene: 3.8, geezer_suspence: 9.7, scare_suspence: 3.8, suspence: 7 }
 const symbols = {
   heartBgImg: 'cutscene_heart',
   msfuBgImg: 'msfu_star',
   esteggBgImg: 'cutscene_star_easter',
   estbunBgImg: 'cutscene_star_easter',
 }
+export function sceneDuration(odds) {
+  // Logarithmic growth through 50 billion. Equinox anchors the curve.
+  const scale = Math.log(Math.max(2.5, odds) / 2.5) / Math.log(25000000 / 2.5)
+  return Math.round(2100 + 11900 * scale ** 1.55)
+}
 export function sceneSpec(t, fools = false) {
   const r = t.r,
-    k = seed(t.id),
-    tier = r.pass
-      ? 5
-      : r.descended
-        ? 4
-        : r.rank >= 1e6
-          ? 4
-          : r.rank >= 1e5
-            ? 3
-            : r.rank >= 1e4 || r.event
-              ? 2
-              : 1
+    k = seed(r.id)
+  const odds = r.pass ? 1e8 : r.descended ? (r.id === 'unknownBgImg' ? 1e9 : 2e8) : r.rank
+  const tier = [100, 1000, 10000, 100000, 1000000, 100000000, 1000000000].reduce(
+    (n, floor) => n + Number(odds >= floor),
+    1,
+  )
+  const duration = sceneDuration(odds)
   const theme = byEvent.get(r.event)
   const motif = motifs[r.id] || {}
   const aliases = {
@@ -59,25 +63,19 @@ export function sceneSpec(t, fools = false) {
     '#fff1c2',
     k % 6,
   ]
-  const cue =
-    r.id === 'unknownBgImg'
-      ? 'unknownCutscene'
-      : r.id === 'expBgImg'
-        ? 'exp_opening'
-        : r.id === 'geezerBgGif'
-          ? 'geezer_suspence'
-          : r.id === 'polarrBgImg'
-            ? 'polarr_suspence'
-            : fools
-              ? 'legacy-suspence'
-              : r.event === 'halloween'
-                ? 'scare_suspence'
-                : tier >= 3
-                  ? 'onemillionsuspence'
-                  : tier === 2
-                    ? 'big_suspence'
-                    : 'suspence'
   const family = motif.sequence || ''
+  const music = song(r)
+  const intro = fools
+    ? 'legacy-suspence'
+    : r.id === 'unknownBgImg'
+      ? 'unknownCutscene'
+      : motif.cue || music
+  const [start, accent] = beats[intro] || [0, 0]
+  const seconds = duration / 1000
+  const target = seconds * (0.33 + tier * 0.027)
+  const entry = Math.max(start, accent - target)
+  const hit = accent - entry
+  const reveal = hit >= seconds * 0.3 ? hit / seconds : target / seconds
   const symbol =
     symbols[r.id] ||
     (family === 'A5Shenvii' || r.event
@@ -93,13 +91,17 @@ export function sceneSpec(t, fools = false) {
     a,
     b,
     c,
-    pattern,
-    cue: fools ? 'legacy-suspence' : motif.cue || cue,
+    pattern: tier < 3 ? tier + 1 : pattern,
+    cue: intro,
+    entry,
+    music,
+    handoff: Math.min(reveal, ((cueEnd[intro] ?? Infinity) - entry) / seconds),
+    special: specialScene(r.id),
     symbol,
     family,
     particles: particles || [a, b, c],
-    duration: [0, 2350, 3050, 3900, 4950, 5900][tier],
-    reveal: 0.42 + tier * 0.033,
+    duration,
+    reveal,
   }
 }
 
@@ -118,11 +120,17 @@ export class Mixer {
       a.preload = 'none'
     }
   }
+  setVolume(id) {
+    const a = this.channels[id]
+    // These two original masters have very quiet opening passages.
+    const gain =
+      id === 'menu' ? this.menuGain : a.dataset.name === 'fatre' || a.dataset.name === 'fro' ? 2 : 1
+    const channel = this.o[id === 'reveal' ? 'scene' : id] / 100
+    a.volume = (this.o.volume / 100) * (1 - (1 - channel) ** gain)
+  }
   configure(o) {
     this.o = o
-    for (const [id, a] of Object.entries(this.channels))
-      a.volume =
-        (o.volume * o[id === 'reveal' ? 'scene' : id] * (id === 'menu' ? this.menuGain : 1)) / 10000
+    for (const id in this.channels) this.setVolume(id)
   }
   fadeInMenu() {
     this.inMenu = true
@@ -143,22 +151,27 @@ export class Mixer {
     requestAnimationFrame(update)
   }
   unlock() {
-    if (!this.active) {
-      this.active = true
-      this.ambient()
-    }
+    this.active = true
+    this.ambient()
   }
-  play(id, name) {
+  play(id, name, start = beats[name]?.[0] || 0) {
     const a = this.channels[id]
     if (!this.active || !name || document.hidden || !a.volume) {
       a.pause()
       return
     }
-    if (a.dataset.name !== name) {
+    const changed = a.dataset.name !== name || !!a.error
+    if (changed) {
       a.dataset.name = name
+      this.setVolume(id)
       a.src = track(name)
-    } else if (!a.loop) a.currentTime = 0
-    if (a.paused) a.play().catch(() => {})
+    }
+    if (changed || !a.loop) a.currentTime = start
+    if (id === 'reveal') a.loop = name === 'polarr'
+    if (a.paused || changed)
+      a.play().catch((error) => {
+        if (error.name !== 'AbortError') console.warn('Playback failed', name, error.name)
+      })
   }
   ambient() {
     const [id, name] = this.inMenu ? ['menu', this.eventMusic || 'mainEvent3'] : ['music', this.equipped]
@@ -311,7 +324,7 @@ export class Cinema {
     this.el.showModal()
     this.mixer.busy = true
     this.mixer.ambient()
-    this.mixer.play('scene', s.cue)
+    this.mixer.play('scene', s.cue, s.entry)
     this.text.dataset.theme = r.event || r.bucket
     this.text.style.setProperty('--scene-color', s.a)
     this.start = performance.now()
@@ -353,11 +366,11 @@ export class Cinema {
     const calm = quiet(o),
       reveal = calm ? 1 : ease((p - s.reveal) * 6),
       fade = calm ? 1 : clamp((1 - p) * 9)
-    if (reveal && !this.revealed) {
+    if ((calm || p >= s.handoff) && !this.revealed) {
       this.revealed = true
-      if (s.cue !== t.r.music) {
+      if (s.cue !== s.music) {
         this.mixer.channels.scene.pause()
-        this.mixer.play('reveal', t.r.music || 'mainEvent2')
+        this.mixer.play('reveal', s.music)
       }
     }
     const g = this.g,
@@ -369,7 +382,9 @@ export class Cinema {
     g.save()
     g.globalAlpha = fade
     g.translate(w / 2, h / 2)
-    const zoom = calm ? 1 : 0.85 + 0.2 * ease(p * 2) + 0.08 * reveal
+    const build = clamp(p / s.reveal)
+    const pull = s.tier >= 6 ? Math.sin(build ** 4 * Math.PI) * 0.13 : 0
+    const zoom = calm ? 1 : 0.85 + 0.2 * ease(p * 2) + 0.08 * reveal - pull
     g.scale(zoom, zoom)
     if (!o.safe && o.shake && !calm) g.translate(Math.sin(p * 88) * 3 * reveal * (1 - reveal), 0)
     if (this.poster.naturalWidth && !t.r.pass) {
@@ -379,7 +394,7 @@ export class Cinema {
       const ratio = Math.max(w / this.poster.width, h / (this.poster.height * (1 - top))) * 1.2
       const iw = this.poster.width * ratio,
         ih = this.poster.height * ratio
-      g.globalAlpha = (0.14 + 0.35 * reveal) * fade
+      g.globalAlpha = ((s.special ? 0.065 : 0.14) + 0.35 * reveal) * fade
       g.drawImage(this.poster, -iw / 2, (-ih * (1 + top)) / 2, iw, ih)
     }
     const halo = g.createRadialGradient(0, 0, 0, 0, 0, u * 0.72)
@@ -391,8 +406,9 @@ export class Cinema {
     g.fillRect(-w, -h, w * 2, h * 2)
     const q = calm ? 0.65 : p,
       angle = (s.k % 628) / 100
-    constellation(g, t.r, s, q, reveal, u, w, h, fade, calm)
-    const layers = o.quality ? 1 + s.tier : 1
+    if (!s.special && s.tier > 1) constellation(g, t.r, s, q, reveal, u, w, h, fade, calm)
+    if (s.special || s.tier >= 3) spectacle(g, t, s, q, reveal, u, w, h, fade, calm)
+    const layers = s.special ? 0 : s.tier >= 6 ? 3 : s.tier
     for (let j = 0; j < layers; j++) {
       g.save()
       g.rotate(angle + j * 0.49 + (j % 2 ? 1 : -1) * q * 1.5)
@@ -412,7 +428,8 @@ export class Cinema {
       for (let i = 0; i < n; i++) {
         const z = stars[i],
           theta = TAU * z.x + angle + q * z.z
-        const distance = u * (0.05 + z.y * 0.69) * (1 - 0.55 * ease(q * 2) + reveal * 1.2)
+        const distance =
+          u * ((s.special ? 0.36 : 0.05) + z.y * 0.69) * (1 - 0.55 * ease(q * 2) + reveal * 1.2)
         const x = Math.cos(theta) * distance,
           y = Math.sin(theta) * distance
         g.fillStyle = s.particles[i % s.particles.length]
@@ -421,7 +438,7 @@ export class Cinema {
         if (s.pattern % 2) g.fillRect(x, y, d * 0.7, d * 0.7)
         else sparkle(g, x, y, d)
       }
-      if (this.icon.naturalWidth && reveal < 1) {
+      if (!s.special && this.icon.naturalWidth && reveal < 1) {
         const r = u * (0.05 + 0.12 * ease(p * 2.5) + reveal * 0.18)
         g.globalAlpha = 1 - reveal
         g.rotate(t.r.event === 'valentines' ? Math.sin(q * 5) * 0.18 : q * 2)
@@ -429,8 +446,15 @@ export class Cinema {
       }
     }
     g.restore()
+    if (s.tier >= 6 && !calm) {
+      const bar = h * (0.035 + 0.055 * build) * (1 - reveal)
+      g.fillStyle = '#03040b'
+      g.fillRect(0, 0, w, bar)
+      g.fillRect(0, h - bar, w, bar)
+    }
     this.text.style.opacity = reveal * fade
     this.text.style.transform = 'scale(' + (0.84 + 0.16 * reveal) + ')'
+    this.text.style.textShadow = '0 2px 10px #000, 0 0 50px ' + s.a
   }
 }
 
@@ -459,20 +483,14 @@ function constellation(g, r, s, q, reveal, u, w, h, fade, calm) {
     g.fill()
     g.fillStyle = '#fdffe9'
     g.fillRect(-w * 0.6, -u * 0.001, w * 1.2, u * 0.002)
-  } else if (r.id === 'glitchedBgImg' || r.descended || r.id === 'alienBgImg' || r.id === 'expBgImg') {
+  } else if (r.id === 'alienBgImg') {
+    g.font = '600 ' + u * 0.028 + 'px monospace'
     for (let i = 0; i < 32; i++) {
       const y = (i / 32 - 0.5) * h,
         x = Math.sin(i * k + phase) * w * 0.44
       g.fillStyle = i % 2 ? s.a : s.c
       g.fillRect(x, y, u * (0.03 + stars[i].z * 0.19), u * 0.002)
-      if (i % 6 === 0) {
-        g.font = '600 ' + u * 0.028 + 'px monospace'
-        g.fillText(
-          r.id === 'expBgImg' ? '902' : r.descended ? (r.id === 'unknownBgImg' ? 'ᔦᔦᔦ' : 'ƐƐƐ') : '404',
-          x,
-          y - u * 0.01,
-        )
-      }
+      if (i % 6 === 0) g.fillText('404', x, y - u * 0.01)
     }
   } else if (r.event === 'summer') {
     for (let j = 0; j < 6; j++) {
@@ -495,7 +513,7 @@ function constellation(g, r, s, q, reveal, u, w, h, fade, calm) {
         d = u * (0.25 + reveal * 0.22 + 0.035 * Math.sin(phase + j))
       g.fillText(glyph, Math.cos(a) * d, Math.sin(a) * d)
     }
-  } else if (s.family === 'BlackHole' || r.pass || r.id === 'orbitalBgImg' || r.id === 'orbBgImg') {
+  } else if (s.family === 'BlackHole' || r.pass || r.id === 'orbitalBgImg') {
     g.rotate(-0.32)
     for (let j = 0; j < 8; j++) {
       g.strokeStyle = j % 2 ? '#ffbe5d' : s.b

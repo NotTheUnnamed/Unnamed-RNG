@@ -1,5 +1,5 @@
 import { Archive, archiveHelp } from './archive.js'
-import { OperatorLab, findAura, operatorHelp, parseCommand } from './operator-lab.js'
+import { findAura, operatorHelp, parseCommand } from './operator-lab.js'
 
 const publicHelp = [
   ['help', 'Open this reference.'],
@@ -169,13 +169,13 @@ export class Terminal {
     }
     section('Console', publicHelp)
     section('Archive receiver', archiveHelp)
-    if (this.role === 'admin') section('Admin lab', operatorHelp)
+    if (this.role === 'admin') section('Admin commands', operatorHelp)
     if (!this.help.open) this.help.showModal()
   }
   async secret(step, value, implicit) {
     if (performance.now() < this.waitUntil) return this.output('Wait before retrying the admin prompt.')
-    const { verifySecret } = await import('./operator-auth.js')
-    if (!(await verifySecret(step, value))) {
+    const result = await this.hooks.operator(step, [value])
+    if (!result.ok) {
       this.waitUntil = performance.now() + Math.min(3500, 350 * ++this.failures)
       this.output(implicit ? 'Command unavailable. Type help.' : 'Access denied.', 'error')
       return
@@ -186,10 +186,9 @@ export class Terminal {
       this.output('Code accepted. Enter the password.')
     } else {
       this.role = 'admin'
-      this.lab = new OperatorLab(this.hooks.preview, this.hooks.now)
-      this.access.textContent = 'Admin lab'
+      this.access.textContent = 'Admin · Live'
       this.setMode('command')
-      this.output('Admin lab ready. Commands change this session’s simulation only.')
+      this.output('Live admin ready. Changes save to this game. Use simulate for a temporary lab.')
     }
   }
   async submit() {
@@ -233,15 +232,15 @@ export class Terminal {
         case 'help':
           return this.showHelp()
         case 'admin':
-          if (this.role === 'admin') return this.output('Admin lab already open.')
+          if (this.role === 'admin') return this.output('Admin already active.')
           this.setMode('code')
           return this.output('Enter the legacy code.')
         case 'logout':
           if (this.role !== 'admin') return this.output('Guest session.')
           this.role = 'guest'
-          this.lab = null
+          await this.hooks.operator('logout', [])
           this.access.textContent = 'Guest'
-          return this.output('Lab discarded.')
+          return this.output('Logged out. Saved items kept.')
       }
       this.output('› ' + line, 'echo')
       if (archive !== undefined) this.output(archive)
@@ -249,9 +248,19 @@ export class Terminal {
       else if (command === 'catalogue') {
         const t = findAura(args.join(' '))
         this.output(t ? t.name + ' · ' + t.r.type : 'Title or rarity not found.')
-      } else if (this.role === 'admin')
-        this.output(this.lab.run(command, args) ?? 'Unknown command. Type help.')
-      else this.output('Command unavailable. Type help.')
+      } else if (this.role === 'admin') {
+        if (command === 'preview') {
+          const t = findAura(args[0], args.slice(1).join(' ')) || findAura(args.join(' '))
+          if (!t) throw Error('Title or rarity not found.')
+          this.hooks.preview(t)
+          return this.output('Preview · ' + t.name)
+        }
+        if (['code', 'password'].includes(command)) return this.output('Already signed in.')
+        const result = await this.hooks.operator(command, args)
+        if (!result.error)
+          this.access.textContent = result.simulation ? 'Admin · Simulation' : 'Admin · Live'
+        this.output(result.text, result.error ? 'error' : 'output')
+      } else this.output('Command unavailable. Type help.')
     } catch (e) {
       this.output(e.message, 'error')
     } finally {
