@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash } from 'node:crypto'
 import discord from '../backend/api/discord.js'
+import { verifiedDiscord } from '../game/discord.js'
 import { blank, validate } from '../game/save.js'
 import { Engine } from '../game/engine.js'
 import { Stock } from '../game/stock.js'
@@ -155,7 +156,7 @@ test('the status endpoint uses verified Discord IDs independently of display nam
   const env = process.env
   process.env = {
     ...env, DISCORD_CLIENT_SECRET: 'test-only', GAME_URL: 'https://game.example/',
-    DISCORD_REDIRECT_URI: 'https://auth.example/api/discord', DISCORD_ADMINS: '',
+    DISCORD_REDIRECT_URI: 'https://auth.example/api/discord', DISCORD_ADMINS: 'qbear:222222222222222222',
   }
   t.after(() => { process.env = env })
   const ids = ['848614538873405480', '1001560164635258900', '855777460163444817',
@@ -164,9 +165,15 @@ test('the status endpoint uses verified Discord IDs independently of display nam
   const proof = 'x'.repeat(43)
   const challenge = createHash('sha256').update(proof).digest('base64url')
   let id
-  t.mock.method(globalThis, 'fetch', async (url) => Response.json(
-    url.endsWith('/token') ? { access_token: 'test-only' } : { id, username: 'qbear' },
-  ))
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url instanceof URL && url.searchParams.get('action') === 'status') {
+      const res = await request('action=status', {
+        authorization: options.headers.Authorization, 'x-discord-proof': options.headers['X-Discord-Proof'],
+      })
+      return Response.json(res.body, { status: res.code })
+    }
+    return Response.json(url.endsWith('/token') ? { access_token: 'test-only' } : { id, username: 'qbear' })
+  })
   async function request(query, headers = {}) {
     const response = {
       headers: {},
@@ -178,17 +185,16 @@ test('the status endpoint uses verified Discord IDs independently of display nam
     await discord({ url: '/api/discord?' + query, method: 'GET', headers }, response)
     return response
   }
-  for (id of [...ids, owner, '111111111111111111']) {
+  for (id of [...ids, owner, '111111111111111111', '222222222222222222']) {
     const login = await request('action=start&challenge=' + challenge)
     const state = new URL(login.headers.Location).searchParams.get('state')
     const result = await request('code=test&state=' + state, { cookie: login.headers['Set-Cookie'].split(';')[0] })
     const token = new URLSearchParams(new URL(result.headers.Location).hash.slice(1)).get('discord_session')
-    const headers = { authorization: 'Bearer ' + token, 'x-discord-proof': proof }
-    const status = await request('action=status', headers)
-    assert.equal(status.code, 200)
-    assert.equal(status.body.supporter, ids.includes(id))
-    assert.equal(status.body.admin, id === owner)
-    assert.equal((await request('action=status', { ...headers, 'x-discord-proof': 'y'.repeat(43) })).code, 401)
+    const account = await verifiedDiscord({ token, proof })
+    assert.equal(account.owner, id === owner)
+    assert.equal(account.supporter, ids.includes(id) || id === owner)
+    assert.equal(account.admin, id === owner || id === '222222222222222222')
+    await assert.rejects(verifiedDiscord({ token, proof: 'y'.repeat(43) }), /Discord session unavailable/)
   }
 })
 

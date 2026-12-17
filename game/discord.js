@@ -66,5 +66,8 @@ export async function verifiedDiscord(session) {
     signal: AbortSignal.timeout(5000),
   })
   if (!request.ok) throw Error('Discord session unavailable. Sign in again.')
-  return request.json()
+  const account = await request.json()
+  // The verified Creator gets both titles and the Supporter buff. Admin access alone grants neither.
+  account.supporter = account.supporter === true || account.owner === true
+  return account
 }

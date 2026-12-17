@@ -254,7 +254,8 @@ async function step(msg) {
       if (command === 'account') {
         if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
           game.setSupporterUntil(clock() + account.expiresIn)
-        for (const group of [account.owner && creator, game.m.supporter && supporter]) {
+        // When both unlock together, finish with Creator equipped.
+        for (const group of [game.m.supporter && supporter, account.owner && creator]) {
           if (!group) continue
           const t = awardDiscordTitle(game, group)
           if (t && game.s.settings.cinema && !game.hidden) {
