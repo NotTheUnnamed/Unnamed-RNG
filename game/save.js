@@ -267,6 +267,15 @@ export function validate(s) {
   )
   if (s.bonus !== undefined)
     requireValid(record(s.bonus) && Object.values(s.bonus).every((n) => nat(n) && n < 10))
+  if (s.roleRewards !== undefined) {
+    const { accountId, receipts } = s.roleRewards || {}
+    requireValid(typeof accountId === 'string' && /^[0-9]{17,20}$/.test(accountId) && record(receipts))
+    requireValid(Object.values(receipts).every((receipt) => receipt === null || (
+      record(receipt) && typeof receipt.role === 'string' && Array.isArray(receipt.items) && receipt.items.length &&
+      receipt.items.every((item) => Array.isArray(item) && item.length === 2 && nat(item[0]) &&
+        item[0] > 0 && typeof item[1] === 'string')
+    )))
+  }
   const p = s.pass
   requireValid(nat(p.xp))
   upgradePass(p)

@@ -3,15 +3,27 @@ import { test } from 'node:test'
 import { createHash } from 'node:crypto'
 import discord from '../backend/api/discord.js'
 import { verifiedDiscord } from '../game/discord.js'
-import { blank, validate } from '../game/save.js'
+import { blank, decode, encode, validate } from '../game/save.js'
 import { Engine } from '../game/engine.js'
+import { nextLaunch } from '../game/calendar.js'
 import { Stock } from '../game/stock.js'
 import { acquisitionTime } from '../game/workspaces.js'
-import { awardDiscordTitle, OperatorLab } from '../game/operator-lab.js'
+import { OperatorLab } from '../game/operator-lab.js'
+import { awardDiscordTitle, awardRoleRewards } from '../game/role-rewards.js'
 import { art, creator, playable, supporter, supporterId } from '../game/catalog.js'
 import { song } from '../game/music.js'
 
 const start = Date.UTC(2026, 11, 17, 12)
+test('the launch countdown selects upcoming starts during active events and season boundaries', () => {
+  const christmas = Date.UTC(2026, 11, 20)
+  const seasonTwo = Date.UTC(2027, 1, 16)
+  const aprilFools = Date.UTC(2027, 3, 1)
+  assert.deepEqual(nextLaunch(christmas - 24 * 60000), { at: christmas, title: 'Christmas starts in' })
+  assert.notEqual(nextLaunch(christmas).at, christmas)
+  assert.deepEqual(nextLaunch(seasonTwo - 24000), { at: seasonTwo, title: 'Season II starts in' })
+  assert.deepEqual(nextLaunch(aprilFools - 24000), { at: aprilFools, title: 'April Fools starts in' })
+})
+
 test('acquisition dates use the device timezone and the offset at acquisition', () => {
   const zone = process.env.TZ
   try {
@@ -63,6 +75,27 @@ test('hidden Auto Roll resumes across an in-flight reveal and records each due i
   }
 })
 
+test('Auto Roll can be toggled in the menu and during a reveal', () => {
+  const s = blank(start)
+  s.unlocked = true
+  s.settings.cinema = false
+  const game = new Engine(s)
+  game.action({ type: 'auto' })
+  assert.equal(s.auto, true)
+  assert.equal(game.running, false)
+  game.action({ type: 'play' })
+  game.action({ type: 'scene', value: true })
+  game.action({ type: 'auto' })
+  assert.equal(s.auto, false)
+  game.action({ type: 'auto' })
+  game.advance(start + 2000)
+  assert.equal(s.auto, true)
+  assert.equal(s.rolls, 0)
+  game.action({ type: 'scene', value: false })
+  game.advance(start + 2000)
+  assert.equal(s.rolls, 1)
+})
+
 test('Discord rewards are unique and protected from rolls, commands and discard', async () => {
   const s = blank(start)
   const stock = new Stock(s, {})
@@ -84,6 +117,33 @@ test('Discord rewards are unique and protected from rolls, commands and discard'
   assert.equal(art(supporter), 'art/cards/supporter.png')
   assert.equal(song(supporter), 'Petrichor')
   validate(s)
+})
+
+test('role gifts credit exact quantities once, including for previously unlocked titles', async () => {
+  const s = blank(start)
+  const makeGame = (save) => {
+    const stock = new Stock(save, {})
+    return new Engine(save, (id, copy) => stock.add(id, copy))
+  }
+  const game = makeGame(s)
+  game.setSupporterUntil(start + 10000)
+  s.crates = 3
+  awardDiscordTitle(game, supporter)
+  const account = { id: '1069010374206169088', supporter: true, owner: true }
+  assert.equal(awardRoleRewards(game, { id: account.id, admin: true }).awarded, false)
+  assert.equal(s.crates, 3)
+  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [creator.entries[0]], awarded: true })
+  assert.equal(s.crates, 23)
+  assert.equal(s.halloweenCrates, 10)
+  assert.deepEqual(s.roleRewards.receipts, {
+    'supporter:title': null,
+    'supporter:crates-1': { role: 'Supporter', items: [[20, 'Potion Crate'], [10, 'Halloween Crate']] },
+    'owner:title': { role: 'Creator', items: [[1, 'Creator title']] },
+  })
+  const loaded = await decode(await encode(s), start)
+  assert.deepEqual(awardRoleRewards(makeGame(loaded), account), { newTitles: [], awarded: false })
+  assert.equal(loaded.crates, 23)
+  assert.equal(loaded.halloweenCrates, 10)
 })
 
 test('Supporter multiplies base and stacked luck last, without changing speed or potion tracking', () => {
@@ -160,7 +220,7 @@ test('the status endpoint uses verified Discord IDs independently of display nam
   }
   t.after(() => { process.env = env })
   const ids = ['848614538873405480', '1001560164635258900', '855777460163444817',
-    '1248988886605103222', '478866862537441291']
+    '1248988886605103222', '478866862537441291', '1069010374206169088']
   const owner = '611204110955446301'
   const startTime = Date.now()
   const clock = t.mock.method(Date, 'now', () => startTime)

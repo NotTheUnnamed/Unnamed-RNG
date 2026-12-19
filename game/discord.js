@@ -8,6 +8,7 @@ const credential = /^[A-Za-z0-9_-]{43}$/
 const base = new URL('../', import.meta.url)
 // Configure this public HTTPS endpoint when Pages uses a separate backend.
 export const authEndpoint = 'https://unnamed-rng-auth.vercel.app/api/discord'
+export const accountInUse = 'This Discord account is already playing on another client. Only one client can be open at a time.'
 
 export function discordEndpoint() {
   const local = ['localhost', '127.0.0.1'].includes(base.hostname)

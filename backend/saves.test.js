@@ -34,3 +34,34 @@ test('account saves are isolated, paged, atomic, retryable and revision checked'
   assert.equal(remaining.body.pages.length, 240)
   assert.deepEqual(remaining.body.pages[0], page(1))
 })
+
+test('a second client cannot read, overwrite or release the active client save', async (t) => {
+  const { PGlite } = await import('@electric-sql/pglite').catch(() => ({}))
+  if (!PGlite) return t.skip('Install backend dev dependencies to run PostgreSQL tests.')
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.exec(await readFile(new URL('schema.sql', import.meta.url), 'utf8'))
+  const pc = { login: 'desktop-login', clientId: crypto.randomUUID(), tabId: crypto.randomUUID() }
+  const phone = { login: 'phone-login', clientId: crypto.randomUUID(), tabId: crypto.randomUUID() }
+  const request = (client, params, body) => saveTransaction(db, 'player', new URLSearchParams(params), body, client)
+  const core = '{"format":"unnamed-rng/2","rolls":32000}'
+  const version = crypto.randomUUID()
+  const initial = { version, base: null, replace: true, part: 0, pages: [], core }
+  assert.equal((await request(pc, { resume: '1' })).status, 200)
+  assert.equal((await request(phone, { resume: '1' })).status, 423)
+  assert.equal((await request({ ...phone, login: pc.login }, { resume: '1' })).status, 423)
+  assert.equal((await request(phone, {}, initial)).status, 423)
+  await request(phone, { close: '1' }, {})
+  assert.equal((await request(pc, {}, initial)).status, 200)
+  assert.equal((await request(phone, { heartbeat: '1' })).status, 423)
+  const reload = { ...pc, clientId: crypto.randomUUID() }
+  assert.equal((await request(reload, { resume: '1' })).body.version, version)
+  await request(pc, { close: '1' }, {})
+  assert.equal((await request(phone)).status, 423)
+  const final = { ...initial, version: crypto.randomUUID(), base: version, replace: false }
+  assert.equal((await request(reload, { close: '1' }, final)).body.version, final.version)
+  assert.equal((await request(phone)).body.version, final.version)
+  await db.query("UPDATE rng_active_clients SET expires=clock_timestamp() - interval '1 second'")
+  assert.equal((await request(pc)).status, 200)
+  assert.equal((await request(phone)).status, 423)
+})

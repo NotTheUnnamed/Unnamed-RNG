@@ -3,10 +3,11 @@ import { CloudSave } from './cloud.js'
 import { Store } from './storage.js'
 import { Stock, importStock, stockAbility } from './stock.js'
 import { blank, decode, validate } from './save.js'
-import { brews, creator, supporter, supporterId } from './catalog.js'
+import { brews, supporter, supporterId } from './catalog.js'
 import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
 import { verifiedDiscord } from './discord.js'
+import { awardDiscordTitle, awardRoleRewards } from './role-rewards.js'
 
 const store = new Store()
 let operator, cloud, accountId, firstGuest
@@ -130,6 +131,11 @@ async function loadProgress(msg, now) {
     restored.bundleChoices[season] ??= pick
   restored.goodbye ||= current.goodbye
   restored.claimedBadges = [...new Set([...restored.claimedBadges, ...current.claimedBadges])]
+  const restoredRewards = restored.roleRewards?.accountId === accountId ? restored.roleRewards : undefined
+  const currentRewards = current.roleRewards?.accountId === accountId ? current.roleRewards : undefined
+  if (restoredRewards || currentRewards)
+    restored.roleRewards = { accountId, receipts: { ...restoredRewards?.receipts, ...currentRewards?.receipts } }
+  else delete restored.roleRewards
   restored.auto = false
   const source = type === 'restore' && restored.stock ? store.slots.backup : 'empty'
   const [next, incoming] = create(restored, source)
@@ -148,10 +154,7 @@ async function loadProgress(msg, now) {
   }
   next.playing = game.playing
   next.hidden = game.hidden
-  if (next.m.supporter && !restored.owned[supporterId]) {
-    const { awardDiscordTitle } = await import('./operator-lab.js')
-    awardDiscordTitle(next, supporter)
-  }
+  if (next.m.supporter && current.owned[supporterId]) awardDiscordTitle(next, supporter)
   next.note('Save restored. Auto Roll is paused.')
   incoming.keepSeasoned()
   await incoming.flush()
@@ -226,7 +229,7 @@ async function step(msg) {
         msg.archiveStage > 0 && msg.archiveStage <= 4) s.archiveStage = msg.archiveStage
     if (accountId) {
       const session = { ...msg.session, id: accountId, token: account?.renewed || msg.session.token }
-      cloud = new CloudSave(store, session, (sync) => postMessage({ sync }))
+      cloud = new CloudSave(store, { ...session, client: msg.client, tab: msg.tabId }, (sync) => postMessage({ sync }))
       s = await cloud.open(s, clock())
       if (!cloud.version && !s.rolls && !cloud.offline) {
         const guest = new Store()
@@ -271,10 +274,13 @@ async function step(msg) {
     await yieldTask()
   }
   let wrote = false,
+    awarded = false,
     drop,
     reply
   if (type === 'resetData') {
     const [next, inventory] = create(blank(now))
+    if (accountId && game.s.roleRewards?.accountId === accountId)
+      next.s.roleRewards = game.s.roleRewards
     await store.write(next.s, [], { reset: true })
     inventory.committed()
     next.hidden = game.hidden
@@ -291,31 +297,36 @@ async function step(msg) {
       game.note((type === 'restore' ? 'Restore failed · ' : 'Import failed · ') + e.message)
       msg.type = 'invalid'
     }
+  } else if (type === 'seenRoleRewards') {
+    const rewards = game.s.roleRewards
+    if (accountId && rewards?.accountId === accountId && Array.isArray(msg.value)) {
+      for (const id of msg.value) if (Object.hasOwn(rewards.receipts, id)) rewards.receipts[id] = null
+    }
   } else if (type === 'operator') {
-    const { OperatorSession, awardDiscordTitle } = await import('./operator-lab.js')
-    operator ??= new OperatorSession()
     const { command, session } = msg.value
     if (command === 'logout') game.setSupporterUntil(0)
     try {
       const account = command === 'logout' ? null : await verifiedDiscord(session)
       if (account && account.id !== accountId) throw Error('Discord account changed. Reload to switch saves.')
       if (command === 'account') {
-        if (cloud) cloud.session = { ...session, id: accountId, token: account.renewed || session.token }
+        if (cloud) cloud.session = { ...cloud.session, ...session, id: accountId, token: account.renewed || session.token }
         if (!account.supporter) game.setSupporterUntil(0)
         if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
           game.setSupporterUntil(clock() + account.expiresIn)
-        // When both unlock together, finish with Creator equipped.
-        for (const group of [game.m.supporter && supporter, account.owner && creator]) {
-          if (!group) continue
-          const t = awardDiscordTitle(game, group)
-          if (t && game.s.settings.cinema && !game.hidden) {
+        const rewards = awardRoleRewards(game, { ...account, supporter: game.m.supporter })
+        awarded = rewards.awarded
+        if (rewards.newTitles.length && game.s.settings.cinema && !game.hidden) {
+          for (const t of rewards.newTitles)
             game.results.push({ id: t.id, first: true, roll: game.s.rolls })
-            game.sceneLocked = true
-          }
+          game.sceneLocked = true
         }
 
         reply = { account }
-      } else reply = await operator.handle(game, msg.value, account)
+      } else {
+        const { OperatorSession } = await import('./operator-lab.js')
+        operator ??= new OperatorSession()
+        reply = await operator.handle(game, msg.value, account)
+      }
     } catch (error) {
       reply = { error: true, status: error.status, text: error.message }
     }
@@ -337,8 +348,13 @@ async function step(msg) {
   if (!wrote && (important || (game.playing && type !== 'stockQuery') || !store.last))
     await commit({ backup: type === 'backup' })
   if (cloud && type === 'init' && !firstGuest && !cloud.version) void cloud.flush()
-  if (cloud && (type === 'resetData' || msg.value?.command === 'logout')) await cloud.flush()
-  else if (cloud && ['visibility', 'menu', 'import', 'restore', 'backup', 'sync'].includes(type)) void cloud.flush()
+  if (cloud) {
+    if (msg.value?.command === 'logout') await cloud.close()
+    else if (type === 'resetData') await cloud.flush()
+    else if (awarded || ['visibility', 'menu', 'import', 'restore', 'backup', 'sync', 'seenRoleRewards'].includes(type))
+      void cloud.flush()
+    if (type === 'visibility' && !msg.value) cloud.checkPresence()
+  }
   if (type === 'backup') game.note('Backup saved on this device')
   if (type === 'export') postMessage({ file: await store.export() })
   if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value, game.m.supporter), query: msg.id })

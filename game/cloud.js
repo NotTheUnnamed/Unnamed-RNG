@@ -1,4 +1,4 @@
-import { discordEndpoint } from './discord.js'
+import { accountInUse, discordEndpoint } from './discord.js'
 import { decode } from './save.js'
 import { importStock, exportStock } from './stock.js'
 
@@ -29,14 +29,16 @@ export class CloudSave {
 
   async request(params, body) {
     const url = discordEndpoint()
-    url.search = new URLSearchParams({ action: 'save', account: this.session.id, ...params })
-    const headers = { Authorization: 'Bearer ' + this.session.token, 'X-Discord-Proof': this.session.proof }
+    const { id, client, tab, token, proof } = this.session
+    url.search = new URLSearchParams({ action: 'save', account: id, ...(client && { client }), ...(tab && { tab }), ...params })
+    const headers = { Authorization: 'Bearer ' + token, 'X-Discord-Proof': proof }
     if (body) headers['Content-Type'] = 'application/json'
     const response = await fetch(url, {
       method: body ? 'POST' : 'GET', headers, cache: 'no-store', redirect: 'error',
       body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000),
     })
-    if (!response.ok) throw Object.assign(Error('Cloud save unavailable'), { status: response.status })
+    if (!response.ok)
+      throw Object.assign(Error(response.status === 423 ? accountInUse : 'Cloud save unavailable'), { status: response.status })
     return response.json()
   }
 
@@ -45,8 +47,9 @@ export class CloudSave {
     const meta = await store.get('cloud') || { version: null, revision: 0 }
     let head
     try {
-      head = await this.request()
-    } catch {
+      head = await this.request(this.session.tab ? { resume: '1' } : undefined)
+    } catch (error) {
+      if (error.status === 423) throw error
       if (!store.last || store.recovered) throw Error('Could not check this account’s save. Reconnect and retry, or play as a guest.')
       this.offline = true
       this.report('offline')
@@ -96,17 +99,43 @@ export class CloudSave {
       this.schedule()
       this.prepareExit().catch(() => {})
     }
+    if (this.session.client) this.heartbeat = setInterval(() => this.checkPresence(), 30000)
     return local
   }
 
+  checkPresence() {
+    if (this.checking || this.blocked || this.closing) return
+    this.checking = this.request({ heartbeat: '1' }).catch((error) => {
+      if (error.status === 423) this.disconnect()
+    }).finally(() => { this.checking = null })
+  }
+
+  disconnect() {
+    if (this.blocked) return
+    this.blocked = true
+    clearInterval(this.heartbeat)
+    clearTimeout(this.timer)
+    this.report('in-use')
+  }
+
+  async close() {
+    this.closing = true
+    clearInterval(this.heartbeat)
+    await this.flush()
+    await this.checking
+    clearTimeout(this.timer)
+    await this.request({ close: '1' }, {}).catch(() => {})
+  }
+
   schedule(delay = 8000) {
-    if (!this.timer && !this.conflict)
+    if (!this.timer && !this.conflict && !this.blocked && !this.closing)
       this.timer = setTimeout(() => this.flush(), delay)
   }
 
   async flush() {
     clearTimeout(this.timer)
     this.timer = null
+    if (this.blocked) return
     if (this.sending) {
       await this.sending
       if (this.dirty && !this.failed) return this.flush()
@@ -122,6 +151,7 @@ export class CloudSave {
     }).catch((error) => {
       this.offline = true
       this.dirty = this.failed = this.replace = true
+      if (error.status === 423) return this.disconnect()
       this.conflict = error.status === 409
       this.report(this.conflict ? 'conflict' : 'offline')
       this.schedule(30000)

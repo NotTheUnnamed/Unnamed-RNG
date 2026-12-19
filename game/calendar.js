@@ -161,6 +161,17 @@ export function roman(n) {
   return s
 }
 
+export function nextLaunch(now, cal = calendar(now)) {
+  const current = seasonAt(now)
+  const beforeSeason = now < current.start
+  const seasonStart = beforeSeason ? current.start : current.end
+  const seasonName = 'Season ' + roman(current.number + Number(!beforeSeason))
+  const event = cal.all.find((entry) => entry.start > now)
+  if (event?.start === seasonStart) return { at: seasonStart, title: seasonName + ' and ' + event.name + ' start in' }
+  if (event && event.start < seasonStart) return { at: event.start, title: event.name + ' starts in' }
+  return { at: seasonStart, title: seasonName + ' starts in' }
+}
+
 export function remaining(now, until) {
   if (until <= now) return '0 seconds'
   let m = months(now, until)

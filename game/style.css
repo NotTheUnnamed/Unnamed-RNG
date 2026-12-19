@@ -453,6 +453,57 @@ section {
 .result.show {
   animation: enter 0.32s ease-out;
 }
+#launchCountdown {
+  position: fixed;
+  z-index: 20;
+  inset: calc(var(--bar) + 1rem) 0 auto;
+  margin-inline: auto;
+  width: min(88vw, 32rem);
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+  text-align: center;
+  pointer-events: none;
+  border: 1px solid #ffcd8980;
+  border-radius: 1.2rem;
+  background: radial-gradient(ellipse at 50% 0, #42331af5, #100d16f2 75%);
+  box-shadow: 0 0.75rem 3rem #0009;
+  color: #ffdb9f;
+}
+#launchCountdown h2 {
+  font-size: clamp(1.2rem, 3.8vw, 2rem);
+  line-height: 1.15;
+  color: var(--ink);
+}
+#launchCountdownTime {
+  font-size: clamp(3.5rem, min(11vw, 22dvh), 7rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.08;
+}
+#launchCountdown[data-urgency='ten'] {
+  width: min(92vw, 44rem);
+  border-color: #ff7358aa;
+  background: radial-gradient(ellipse at 50% 0, #5c201ff5, #180d16f2 75%);
+  color: #ff9b80;
+}
+#launchCountdown[data-urgency='ten'] #launchCountdownTime {
+  font-size: clamp(4.2rem, min(15vw, 28dvh), 9rem);
+}
+#launchCountdown[data-urgency='minute'] {
+  inset: 3dvh 3vw;
+  width: auto;
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+  border-color: #ff504dc2;
+  background: radial-gradient(ellipse at center, #6d1515ed, #13070cf2 78%);
+  color: #ff756e;
+}
+#launchCountdown[data-urgency='minute'] h2 {
+  font-size: clamp(1.5rem, 5vw, 4rem);
+}
+#launchCountdown[data-urgency='minute'] #launchCountdownTime {
+  font-size: clamp(5rem, min(25vw, 46dvh), 21rem);
+}
 #recent {
   position: absolute;
   left: 0;
@@ -2238,7 +2289,14 @@ body.focus #restoreUI {
   right: 0;
   top: 0;
   background: #090c2080;
-  opacity: 0.6;
+  opacity: var(--restore-opacity, 0);
+  transition: none;
+}
+body.focus #restoreUI:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) and (pointer: coarse) {
+  body.focus #restoreUI { opacity: 1; }
 }
 body.focus #stage {
   inset: 0;

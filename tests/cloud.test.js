@@ -20,6 +20,15 @@ test('a failed initial fetch never seeds a blank account, but a verified local c
   assert.deepEqual(status, ['offline'])
 })
 
+test('a duplicate-client rejection cannot fall back to a cached account save', async () => {
+  const local = blank(now)
+  const store = { last: await encode(local), get: async () => ({ version: 'remote', revision: 1 }), revision: 1 }
+  const cloud = new CloudSave(store, {}, () => assert.fail('No sync status should be posted.'))
+  cloud.request = async () => { throw Object.assign(Error('Account already open'), { status: 423 }) }
+  await assert.rejects(cloud.open(local, now), { status: 423 })
+  assert.equal(store.onWrite, undefined)
+})
+
 test('a divergent device is backed up before replacement and incomplete inventory cannot replace it', async () => {
   const local = blank(now)
   local.rolls = 32000

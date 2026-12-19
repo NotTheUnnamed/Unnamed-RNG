@@ -18,3 +18,10 @@ CREATE TABLE IF NOT EXISTS rng_uploads (
   created timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (account, version, part)
 );
+CREATE TABLE IF NOT EXISTS rng_active_clients (
+  account text PRIMARY KEY,
+  login text NOT NULL,
+  client text NOT NULL,
+  tab text NOT NULL,
+  expires timestamptz NOT NULL
+);

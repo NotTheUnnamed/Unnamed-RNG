@@ -7,6 +7,7 @@ const supporterIds = new Set([
   '855777460163444817', // Light
   '1248988886605103222', // Mythic
   '478866862537441291', // Blodhest
+  '1069010374206169088',
 ])
 const sessionLifetime = 30 * 86_400_000
 const csrfCookie = '__Host-rng-discord'
@@ -94,7 +95,7 @@ export default async function handler(req, res) {
   if (req.method !== 'GET' && !(action === 'save' && req.method === 'POST')) return res.status(405).end()
   if (!cfg.key) return res.status(503).json({ error: 'The Discord service still needs to be configured.' })
   if (action === 'status' || action === 'save') {
-    res.setHeader('X-RNG-Auth-Version', '3')
+    res.setHeader('X-RNG-Auth-Version', '4')
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
     const proof = req.headers['x-discord-proof']
     const session = unseal(cfg.key, 'session', token)
@@ -103,7 +104,7 @@ export default async function handler(req, res) {
       if (query.get('account') !== session.id) return authFailed(res)
       if (req.method === 'POST' && !req.body) return res.status(400).end()
       const { saveRequest } = await import('../saves.js')
-      return saveRequest(req, res, session.id, query)
+      return saveRequest(req, res, session.id, query, session.challenge)
     }
     let renewed
     if (session.expires - Date.now() < sessionLifetime / 2) {

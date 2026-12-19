@@ -334,9 +334,10 @@ export class Engine {
         }
         break
       case 'auto':
-        if (s.unlocked && this.playing) {
+        if (s.unlocked) {
           s.auto = !s.auto
           if (s.auto) s.next = Math.max(s.next, t)
+          this.note(s.auto ? 'Auto Roll enabled' : 'Auto Roll disabled')
         }
         break
       case 'openCrate': {

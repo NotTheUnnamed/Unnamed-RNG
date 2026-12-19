@@ -1,7 +1,7 @@
 import * as v from './views.js'
 import { $, btn, icon, num, prefs, esc } from './views.js'
 import { titles, groups, brews, packs, art, animatedArt, item, buckets, posterCenter, supporterId } from './catalog.js'
-import { calendar, versionText, remaining, countdown, roman } from './calendar.js'
+import { calendar, versionText, remaining, countdown, roman, nextLaunch } from './calendar.js'
 import { triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
 import { archiveProgressKey } from './archive.js'
@@ -19,7 +19,8 @@ import { crateInfo, spinCrate, enableChimes } from './crates.js'
 import { preload } from './preload.js'
 import { titleType } from './typography.js'
 import { crateTypes, prizes, payoutItems } from './rewards.js'
-import { acceptDiscordReturn, discordSession, discordLogin, discordLogout, rememberSession, discordEndpoint } from './discord.js'
+import { accountInUse, acceptDiscordReturn, discordSession, discordLogin, discordLogout, rememberSession, discordEndpoint } from './discord.js'
+import { latestPublishedAt } from './deployment.js'
 
 const sky = new Sky($('#dust')),
   audio = new Mixer(),
@@ -27,7 +28,8 @@ const sky = new Sky($('#dust')),
 audio.configure(defaults)
 const page = $('#page'),
   dialog = $('#modal'),
-  loader = $('#loading')
+  loader = $('#loading'),
+  restoreUI = $('#restoreUI')
 let s,
   worker,
   playing = false,
@@ -49,7 +51,10 @@ let uiTimer,
   stageMode = 'equipment'
 let discordAccount, guestRolls, syncStatus, exitSave
 let afterRevealNotice
+let restorePointer
+const shownRoleRewards = new Set()
 const discordReturnError = acceptDiscordReturn()
+const clientId = crypto.randomUUID()
 let titleTab = 'Storage',
   questSelection = 0,
   copyRows = [],
@@ -85,6 +90,7 @@ cinema.onPlayback = (active) => {
     if (showingStock()) requestCopies(copyCursor?.anchor, copyCursor?.back)
     if (afterRevealNotice && !document.hidden) toast(afterRevealNotice)
     afterRevealNotice = null
+    announce()
   }
 }
 function toast(text) {
@@ -145,11 +151,13 @@ for (const popup of [dialog, $('#terminalHelp')]) {
   })
 }
 dialog.onclose = () => {
+  if (dialog.open) return
   dialogKey = ''
   cinema.blocked = false
   cinema.next()
-  if (s?.announcement) announce()
+  announce()
 }
+$('#terminalHelp').addEventListener('close', announce)
 dialog.addEventListener(
   'error',
   (e) => {
@@ -160,7 +168,9 @@ dialog.addEventListener(
   true,
 )
 function announce() {
-  if (!dialog.open && s.announcement && !cinema.current) {
+  if (!worker || !s || !loader.hidden || document.hidden || dialog.open || cinema.current || $('#terminalHelp').open)
+    return
+  if (s.announcement) {
     const text = s.announcement
     s.announcement = ''
     send('dismiss')
@@ -169,8 +179,52 @@ function announce() {
       text.startsWith('Season') ? 'A new season' : 'Save information',
       '<p>' + esc(text) + '</p>' + btn('close', 'Continue', '', 'gold'),
     )
+    return
   }
+  const rewards = s.roleRewards
+  if (revealing() || !rewards || rewards.accountId !== discordAccount?.id) return
+  const pending = Object.entries(rewards.receipts).filter(([id, receipt]) => receipt && !shownRoleRewards.has(id))
+  if (!pending.length) return
+  const roles = new Map()
+  for (const [, { role, items }] of pending) {
+    if (!roles.has(role)) roles.set(role, [])
+    roles.get(role).push(...items)
+  }
+  const summary = [...roles].map(([role, items]) =>
+    '<section><h3>' + esc(role) + '</h3><ul>' + items.map(([quantity, name]) =>
+      '<li>' + (quantity === 1 ? '' : num(quantity) + ' × ') + esc(name) + '</li>',
+    ).join('') + '</ul></section>',
+  ).join('')
+  open('roleRewards', 'New role rewards', summary + btn('close', 'Continue', '', 'gold'))
+  const ids = pending.map(([id]) => id)
+  for (const id of ids) shownRoleRewards.add(id)
+  send('seenRoleRewards', null, ids)
 }
+function updateRestoreUI() {
+  let opacity = 0
+  if (restorePointer && document.body.classList.contains('focus')) {
+    const { left, right, top, bottom } = restoreUI.getBoundingClientRect()
+    const { x, y } = restorePointer
+    const distance = Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - y, y - bottom, 0))
+    opacity = Math.max(0, 1 - distance / 333)
+  }
+  restoreUI.style.setProperty('--restore-opacity', opacity)
+}
+function clearRestorePointer() {
+  restorePointer = undefined
+  updateRestoreUI()
+}
+function toggleInterface() {
+  document.body.classList.toggle('focus')
+  updateRestoreUI()
+}
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return
+  restorePointer = { x: e.clientX, y: e.clientY }
+  if (document.body.classList.contains('focus')) updateRestoreUI()
+}, { passive: true })
+document.documentElement.addEventListener('pointerleave', clearRestorePointer)
+window.addEventListener('blur', clearRestorePointer)
 function progress(p, text) {
   $('#loaded').style.width = p + '%'
   $('.boot-meter').setAttribute('aria-valuenow', Math.round(p))
@@ -366,16 +420,28 @@ function clocks() {
     )
     if (node.textContent !== text) node.textContent = text
   }
+  const launch = nextLaunch(t, cal)
+  const toLaunch = launch.at - t
+  const imminent = toLaunch < 3600000
+  const timer = $('#launchCountdown')
+  timer.hidden = !loader.hidden || !imminent
+  if (!timer.hidden) {
+    const seconds = Math.ceil(toLaunch / 1000)
+    timer.dataset.urgency = toLaunch < 60000 ? 'minute' : toLaunch < 600000 ? 'ten' : 'hour'
+    set('#launchCountdownTitle', launch.title)
+    set('#launchCountdownTime', Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'))
+  }
   if (!document.hidden) {
     sync()
     const interval =
-      cal.focus.at - t < 86400000 ||
+      imminent || cal.focus.at - t < 86400000 ||
       dialog.open ||
       tab === 'pass' ||
       (s && Object.keys(s.effects).length)
         ? 1000
         : 60000
-    uiTimer = setTimeout(clocks, Math.min(cal.next - t + 2, interval - (t % interval) + 2))
+    const launchCheck = imminent ? toLaunch + 2 : toLaunch - 3600000 + 2
+    uiTimer = setTimeout(clocks, Math.min(cal.next - t + 2, launchCheck, interval - (t % interval) + 2))
   }
 }
 function openCalendar() {
@@ -620,7 +686,8 @@ function render() {
         '#stage',
         t.r.discord
           ? '<img class="exclusivePoster" src="' + art(t.r) + '" alt="' + esc(t.r.label) + '">'
-          : '<div class="disc"></div><div class="result show' +
+          : '<div class="disc"></div><div class="result' +
+          (document.hidden ? '' : ' show') +
           (shown?.saved === false ? ' discarded' : '') +
           '" data-tier="' +
           t.r.bucket +
@@ -638,7 +705,7 @@ function render() {
           '</span></div></div>',
       )
       if (
-        !s.settings.reduced &&
+        !document.hidden && !s.settings.reduced &&
         s.settings.quality &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches
       ) {
@@ -704,6 +771,11 @@ function receive({ data }) {
     return
   }
   if (data.sync) {
+    if (data.sync === 'in-use') {
+      exitSave = null
+      fail(accountInUse)
+      return
+    }
     if (data.sync === 'saved' || data.sync === 'conflict') exitSave = null
     if (data.sync !== syncStatus && ['offline', 'conflict'].includes(data.sync)) toast(syncMessages[data.sync])
     if (data.sync === 'conflict' && !dialog.open && !document.hidden && !revealing())
@@ -776,6 +848,8 @@ function receive({ data }) {
   }
   apply(document.hidden ? [] : data.results)
   const live = !document.hidden || s.settings.alwaysLoaded
+  const backgroundRollView = document.hidden && tab === 'roll' && playing && s.settings.background &&
+    (s.auto || data.changed || data.kind === 'auto')
   const autoClick = playing && s.auto && live && (!document.hidden || s.settings.background)
   const manualClick = data.kind === 'roll' && !document.hidden
   if (data.changed && !revealing() && (autoClick || manualClick)) audio.play('roll', 'click')
@@ -841,8 +915,9 @@ function receive({ data }) {
         syncControl(input)
       }
     }
-    paintWhenIdle(paintGame, data.drops)
   }
+  if (backgroundRollView) paintGame(data.drops)
+  else if (live) paintWhenIdle(paintGame, data.drops)
 }
 
 function activate(id, n) {
@@ -950,7 +1025,7 @@ document.addEventListener('click', (e) => {
       }
       break
     case 'focus':
-      document.body.classList.toggle('focus')
+      toggleInterface()
       break
     case 'sound':
       if (s.settings.volume) lastVolume = s.settings.volume
@@ -988,6 +1063,7 @@ document.addEventListener('click', (e) => {
         'farewell',
         'The Final Update',
         '<p>Thank you for every roll, from the first Common to the last impossible find. See you next season.</p><p class="kicker">The Unnamed</p>' +
+          '<p class="muted" role="status">Last updated · <span id="publishedAt">Checking…</span></p>' +
           btn(
             'stash',
             s.goodbye ? 'Spoid stash claimed' : 'Claim the farewell spoid stash',
@@ -996,6 +1072,18 @@ document.addEventListener('click', (e) => {
             s.goodbye,
           ),
       )
+      latestPublishedAt().then((date) => {
+        const label = $('#publishedAt')
+        if (!label) return
+        if (!date) {
+          label.textContent = 'Unavailable'
+          return
+        }
+        const time = document.createElement('time')
+        time.dateTime = date.toISOString()
+        time.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+        label.replaceChildren(time)
+      })
       break
     case 'stash':
       send('goodbye')
@@ -1276,15 +1364,20 @@ document.addEventListener('keydown', (e) => {
     !loader.hidden ||
     e.defaultPrevented ||
     e.repeat ||
-    dialog.open ||
-    cinema.current ||
-    $('#terminalHelp').open ||
     e.ctrlKey ||
     e.altKey ||
     e.metaKey
   )
     return
   const editing = e.target.closest?.('input, textarea, select, [role=combobox], [contenteditable]')
+  const blocked = dialog.open || cinema.current || $('#terminalHelp').open
+  if (e.code === 'KeyA' && !editing && (s.unlocked || (!blocked && !cinema.queue.size))) {
+    e.preventDefault()
+    audio.unlock()
+    auto()
+    return
+  }
+  if (blocked) return
   if ((e.code === 'Backquote' || e.key === '`') && !editing) {
     e.preventDefault()
     toggleTerminal()
@@ -1313,16 +1406,17 @@ document.addEventListener('keydown', (e) => {
     } else go(playing ? 'roll' : 'menu')
   } else if (tab === 'roll') {
     audio.unlock()
-    if (e.code === 'KeyA') auto()
-    if (e.code === 'KeyH') document.body.classList.toggle('focus')
+    if (e.code === 'KeyH') toggleInterface()
   }
 })
 document.addEventListener('visibilitychange', () => {
   if (!s) return
   send('visibility', null, document.hidden)
   if (document.hidden) {
+    clearRestorePointer()
     cinema.clear(true)
     audio.pause()
+    $('#stage .result')?.classList.remove('show')
     clearTimeout(uiTimer)
   } else {
     if (discordAccount) refreshSession()
@@ -1333,10 +1427,12 @@ document.addEventListener('visibilitychange', () => {
     refreshList()
     clocks()
     cinema.next()
+    announce()
   }
 })
 function resize() {
   if (!s) return
+  if (document.body.classList.contains('focus')) updateRestoreUI()
   sky.apply(s.settings, cal)
   view?.resize()
 }
@@ -1344,14 +1440,15 @@ window.addEventListener('resize', resize)
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', resize)
 window.addEventListener('pagehide', () => {
   const session = discordSession()
-  if (session && exitSave && exitSave.accountId === session.id) {
+  if (worker && session?.id && discordAccount?.id === session.id) {
     const url = discordEndpoint()
-    url.search = new URLSearchParams({ action: 'save', account: session.id })
+    url.search = new URLSearchParams({ action: 'save', account: session.id, client: clientId, close: '1' })
+    const payload = exitSave?.accountId === session.id ? exitSave.exitSave : null
     fetch(url, {
-      method: 'POST', keepalive: true, redirect: 'error', body: exitSave.exitSave,
+      method: 'POST', keepalive: true, redirect: 'error', body: payload || '{}',
       headers: {
         Authorization: 'Bearer ' + session.token, 'X-Discord-Proof': session.proof,
-        'Content-Type': 'application/octet-stream',
+        'Content-Type': payload ? 'application/octet-stream' : 'application/json',
       },
     }).catch(() => {})
   }
@@ -1566,8 +1663,12 @@ async function start() {
           .catch(reject)
       })
     const legacy = {}
-    let archiveStage = 0
+    let archiveStage = 0, tabId
     try {
+      if (release) {
+        tabId = sessionStorage.getItem('rng-game-tab') || crypto.randomUUID()
+        sessionStorage.setItem('rng-game-tab', tabId)
+      }
       archiveStage = Number(localStorage.getItem(archiveProgressKey))
       for (const k of legacyKeys) {
         const value = localStorage.getItem(k)
@@ -1591,7 +1692,10 @@ async function start() {
         receive(e)
         if (s) resolve()
       }
-      worker.postMessage({ type: 'init', legacy, archiveStage, session: discordSession(), hidden: document.hidden, offset })
+      worker.postMessage({
+        type: 'init', legacy, archiveStage, session: discordSession(), hidden: document.hidden, offset,
+        client: clientId, tabId,
+      })
     })
     await ready
     if (!worker) return
@@ -1604,7 +1708,6 @@ async function start() {
     document.body.classList.remove('boot', 'boot-error')
     go('menu')
     $('[data-do=play]').focus({ preventScroll: true })
-    announce()
     if (discordReturnError) toast(discordReturnError)
     if (discordAccount) {
       if (guestRolls !== undefined) {
@@ -1619,6 +1722,7 @@ async function start() {
       }
       if (['offline', 'conflict'].includes(syncStatus)) toast(syncMessages[syncStatus])
     }
+    announce()
   } catch (e) {
     fail(e.message)
   } finally {

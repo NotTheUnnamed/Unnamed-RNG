@@ -6,6 +6,8 @@ import { grant, xpFor } from './pass.js'
 import { crateTypes } from './rewards.js'
 import { calendar, roman, seasonAt } from './calendar.js'
 
+export { awardDiscordTitle } from './role-rewards.js'
+
 export const operatorHelp = [
   ['inspect', 'Read the active state.'],
   ['roll [amount]', 'Run up to 1,000 rolls on the current target.'],
@@ -336,19 +338,4 @@ export class OperatorSession {
       return { text: error.message, error: true }
     }
   }
-}
-
-export function awardDiscordTitle(game, group) {
-  const { s } = game
-  const t = group.entries[0]
-  if (s.owned[t.id]) return
-  const record = { roll: s.rolls, luck: 1, time: s.clock }
-  s.owned[t.id] = 1
-  s.discoveries[t.id] = { ...record, unseen: true }
-  const serial = game.onCopy(t.id, record)
-  s.equipped = t.id
-  s.stock.equipped = serial
-  s.stock.equippedLocked = false
-  game.note(t.name + ' title unlocked')
-  return t
 }
