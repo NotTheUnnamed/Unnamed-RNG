@@ -1279,12 +1279,11 @@ document.addEventListener('click', (e) => {
       break
     case 'quick':
     case 'drink':
-    case 'all':
-      activate(
-        id,
-        action === 'all' ? s.potions[id] : action === 'drink' ? Number($('#amount').value) : 1,
-      )
+    case 'all': {
+      const useAll = action === 'all' || (action === 'quick' && (e.shiftKey || page.hasAttribute('data-use-all')))
+      activate(id, useAll ? s.potions[id] : action === 'drink' ? Number($('#amount').value) : 1)
       break
+    }
     case 'jump':
       view.jump(id === 'current' ? Math.max(0, levelOf(s.pass.xp) - 1) : Number(id) - 1)
       break
@@ -1358,6 +1357,10 @@ document.addEventListener('input', (e) => {
   if (a.value !== '' && a.validity.valid)
     send('setting', a.dataset.set, a.type === 'checkbox' ? a.checked : Number(a.value))
 })
+const syncPotionShortcut = (e) => page.toggleAttribute('data-use-all', e.shiftKey)
+window.addEventListener('keydown', syncPotionShortcut, true)
+window.addEventListener('keyup', syncPotionShortcut, true)
+window.addEventListener('blur', () => page.removeAttribute('data-use-all'))
 document.addEventListener('keydown', (e) => {
   if (
     !s ||
@@ -1413,6 +1416,7 @@ document.addEventListener('visibilitychange', () => {
   if (!s) return
   send('visibility', null, document.hidden)
   if (document.hidden) {
+    page.removeAttribute('data-use-all')
     clearRestorePointer()
     cinema.clear(true)
     audio.pause()

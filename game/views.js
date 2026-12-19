@@ -342,7 +342,7 @@ export function potionCard(p, s, cal) {
     num(s.potions[p.id] || 0) +
     '</span>' +
     btn(crafting ? 'recipe' : 'potion', crafting ? 'Recipe' : 'Details', p.id) +
-    (!crafting ? btn('quick', 'Use', p.id, '', !ready) : '') +
+    (!crafting ? btn('quick', '<span>Use</span><span>Use all</span>', p.id, 'quickUse', !ready) : '') +
     '</div></article>'
   )
 }

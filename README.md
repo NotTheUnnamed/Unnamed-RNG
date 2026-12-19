@@ -10,6 +10,7 @@ Roll for titles, collect potions and work toward Seasoned. Guests save locally i
 
 - **R** rolls from any game section. **A** opens Auto Roll or toggles it throughout the game, including during cutscenes. Rolls wait until the cutscene ends. Unlock Auto Roll at 1,000 rolls with one Lucky Potion and one Speed Potion.
 - **H** hides or restores the roll interface. The restore button appears as the cursor comes within 333 pixels of it. **Esc** closes a dialog, skips a reveal or returns to the previous screen. Click or tap outside a dialog to dismiss it.
+- Hold **Shift** in **Potions → Inventory** to change **Use** to **Use all** for each potion stack.
 - Claim pass level 500 to choose one original bundle per season in **Potions → Legacy bundles**. Unused choices carry over. Halloween Frights is available during Halloween.
 - Select the version countdown for the live UTC calendar. Select any title for its odds, artwork and availability.
 - **Titles → Storage → Rarity** lists Discord titles first, then gated titles, then the rest by rarity. The newest copy goes first within each aura. **Recent** shows the newest copies across all auras. A highlighted border marks new discoveries until you select the title or choose **Mark all seen**. Acquisition times use your device’s time zone, including daylight saving time on the acquisition date. Older copies without timestamps use the roll number for sorting. Lock a copy to protect it from crafting or discarding. The equipped copy is also protected.

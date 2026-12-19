@@ -1833,7 +1833,7 @@ section,
     justify-content: center;
     gap: 0.2rem;
   }
-  .brew .between span {
+  .brew .between > span {
     width: 100%;
   }
   .brew img {
