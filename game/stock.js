@@ -11,7 +11,10 @@ const blockOf = (serial) => Math.floor(serial / BLOCK)
 const keyOf = (id, block) => id + '\0' + block
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
 const order = new Intl.Collator('en')
-const ranked = [...collection].sort((a, b) => b.r.rank - a.r.rank || order.compare(a.r.id, b.r.id))
+const rarityPriority = (r) => r.discord ? 2 : r.gate ? 1 : 0
+const ranked = [...collection].sort((a, b) =>
+  rarityPriority(b.r) - rarityPriority(a.r) || b.r.rank - a.r.rank || order.compare(a.r.id, b.r.id),
+)
 const named = [...collection].sort((a, b) => order.compare(a.name, b.name))
 const recentFirst = (a, b) =>
   (b.time ?? -1) - (a.time ?? -1) ||

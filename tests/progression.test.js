@@ -125,3 +125,21 @@ test('rarity pages sort copies by acquisition across names and legacy serial ord
   const prev = await stock.query({ sort: 'Rarity', anchor: next.rows[0], back: true })
   assert.deepEqual(prev.rows, rows)
 })
+
+test('inventory rarity puts Discord titles and gates ahead of ungated titles', async () => {
+  const s = blank(start)
+  const stock = new Stock(s)
+  const ids = ['creator', 'supporter', 'glitchedBgImg', 'msfuBgImg', 'seasoned', 'polarrBgImg']
+    .map((id) => groups.get(id).entries[0].id)
+  for (const id of [...ids].reverse()) {
+    stock.add(id, { time: start })
+    s.owned[id] = 1
+  }
+  await stock.flush()
+  const pages = stock.updates()
+  stock.store = { async *scanStock(id) {
+    for (const [[name, block], , data] of pages) if (name === id) yield [block, data]
+  } }
+  const { rows } = await stock.query({ sort: 'Rarity' }, true)
+  assert.deepEqual(rows.map((row) => row.id), ids)
+})
