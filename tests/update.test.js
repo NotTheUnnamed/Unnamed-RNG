@@ -162,6 +162,8 @@ test('the status endpoint uses verified Discord IDs independently of display nam
   const ids = ['848614538873405480', '1001560164635258900', '855777460163444817',
     '1248988886605103222', '478866862537441291']
   const owner = '611204110955446301'
+  const startTime = Date.now()
+  const clock = t.mock.method(Date, 'now', () => startTime)
   const proof = 'x'.repeat(43)
   const challenge = createHash('sha256').update(proof).digest('base64url')
   let id
@@ -191,6 +193,21 @@ test('the status endpoint uses verified Discord IDs independently of display nam
     const result = await request('code=test&state=' + state, { cookie: login.headers['Set-Cookie'].split(';')[0] })
     const token = new URLSearchParams(new URL(result.headers.Location).hash.slice(1)).get('discord_session')
     const account = await verifiedDiscord({ token, proof })
+    if (id === owner) {
+      clock.mock.mockImplementation(() => startTime + 16 * 86400000)
+      const extended = await verifiedDiscord({ token, proof })
+      assert.ok(extended.renewed)
+      clock.mock.mockImplementation(() => startTime + 31 * 86400000)
+      await assert.rejects(verifiedDiscord({ token, proof }), /Discord session unavailable/)
+      assert.equal((await verifiedDiscord({ token: extended.renewed, proof })).id, owner)
+      clock.mock.mockImplementation(() => startTime)
+    }
+    assert.equal(account.id, id)
+    assert.ok(account.expiresIn > 29 * 86400000)
+    const denied = await request('action=save&account=000000000000000000', {
+      authorization: 'Bearer ' + token, 'x-discord-proof': proof,
+    })
+    assert.equal(denied.code, 401)
     assert.equal(account.owner, id === owner)
     assert.equal(account.supporter, ids.includes(id) || id === owner)
     assert.equal(account.admin, id === owner || id === '222222222222222222')

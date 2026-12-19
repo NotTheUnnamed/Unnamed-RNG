@@ -145,7 +145,7 @@ export class OperatorLab {
     }
     s.owned[t.id] = (s.owned[t.id] || 0) + count
     const record = { roll: s.rolls, luck: this.game.m.multiplier, time: s.clock }
-    s.discoveries[t.id] ??= record
+    s.discoveries[t.id] ??= { ...record, unseen: true }
     if (this.game.onCopy) for (let i = 0; i < count; i++) this.game.onCopy(t.id, record)
     this.game.inventory(t.r, count)
     this.game.collect()
@@ -344,7 +344,7 @@ export function awardDiscordTitle(game, group) {
   if (s.owned[t.id]) return
   const record = { roll: s.rolls, luck: 1, time: s.clock }
   s.owned[t.id] = 1
-  s.discoveries[t.id] = record
+  s.discoveries[t.id] = { ...record, unseen: true }
   const serial = game.onCopy(t.id, record)
   s.equipped = t.id
   s.stock.equipped = serial

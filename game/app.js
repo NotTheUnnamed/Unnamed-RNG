@@ -15,11 +15,11 @@ import { integer } from './rng.js'
 import { defaults } from './preferences.js'
 import { paintWhenIdle, syncControl, setupControls } from './controls.js'
 import { showBuffs } from './buffs.js'
-import { crateInfo, spinCrate } from './crates.js'
+import { crateInfo, spinCrate, enableChimes } from './crates.js'
 import { preload } from './preload.js'
 import { titleType } from './typography.js'
-import { crateTypes } from './rewards.js'
-import { acceptDiscordReturn, discordSession, discordLogin, discordLogout } from './discord.js'
+import { crateTypes, prizes, payoutItems } from './rewards.js'
+import { acceptDiscordReturn, discordSession, discordLogin, discordLogout, rememberSession, discordEndpoint } from './discord.js'
 
 const sky = new Sky($('#dust')),
   audio = new Mixer(),
@@ -47,7 +47,7 @@ let uiTimer,
   lastClock = 0,
   tipIndex = 0,
   stageMode = 'equipment'
-let discordAccount
+let discordAccount, guestRolls, syncStatus, exitSave
 let afterRevealNotice
 const discordReturnError = acceptDiscordReturn()
 let titleTab = 'Storage',
@@ -192,6 +192,15 @@ function fail(message) {
   $('#stream').hidden = true
   $('#retry').hidden = false
   $('#retry').onclick = () => location.reload()
+  if (discordSession()) {
+    const guest = document.createElement('button')
+    guest.textContent = 'Sign out and play as guest'
+    guest.onclick = () => {
+      discordLogout()
+      location.reload()
+    }
+    $('#retry').after(guest)
+  }
   progress(0, message)
 }
 async function serverTime() {
@@ -246,39 +255,26 @@ function backdrop(key, printed = false) {
   }
   picture.src = key
 }
-function paintBackdrop(visible, event, o) {
-  const theme = {
-    winter: 'blizzard',
-    valentines: 'heart',
-    easter: 'estegg',
-    fools: 'glitched',
-    summer: 'wave',
-    halloween: 'pumpkinhollow',
-    christmas: 'norsta',
-  }[event?.id]
-  const base =
-    tab === 'pass' || tab === 'quests'
-      ? 'celestialchorus'
-      : tab === 'potions'
-        ? 'ether'
-        : tab === 'stats'
-          ? 'epic'
-          : 'rare'
+let panelArt, artTab
+function paintBackdrop(visible, o) {
+  if (artTab !== tab || !s.discoveries[panelArt]) {
+    artTab = tab
+    const unlocked = Object.keys(s.discoveries)
+    panelArt = unlocked.length ? unlocked[integer(unlocked.length)] : null
+  }
   const animateArt = !o.safe && !o.reduced && o.quality && !matchMedia('(prefers-reduced-motion: reduce)').matches
   backdrop(
     tab === 'roll' && visible
       ? animateArt ? animatedArt(visible) : art(visible)
-      : tab === 'menu'
-        ? 'art/menu-nebula.webp'
-        : tab === 'roll'
-          ? 'art/menu-nebula.webp'
-        : 'art/cards/' + (theme || base) + '.webp',
+      : tab !== 'menu' && tab !== 'roll' && panelArt
+        ? art(titles.get(panelArt).r)
+        : 'art/menu-nebula.webp',
     tab === 'roll' && !!visible?.discord,
   )
   document.body.classList.toggle('equipped', !!visible && tab === 'roll')
 }
 function startReveal() {
-  if (!cinema.queue.size || document.hidden) return
+  if (!cinema.queue.size || document.hidden || dialog.open) return
   cinema.blocked = false
   cinema.next()
 }
@@ -315,7 +311,7 @@ function apply(results = []) {
     if (cinema.queue.size) paintWhenIdle(startReveal)
     else cinema.blocked = dialog.open
   }
-  if (!revealing()) paintBackdrop(eq, event, o)
+  if (!revealing()) paintBackdrop(eq, o)
   // The loading song stays in control while the saved equipment arrives.
   if (!loader.hidden) return
   const menuMusic = {
@@ -539,6 +535,7 @@ function paintList() {
 function selectCopy(i) {
   copySelected = copyRows[i]
   if (!copySelected) return
+  if (s.discoveries[copySelected.id]?.unseen) send('seen', copySelected.id)
   drawCopies()
   if (matchMedia('(max-width: 700px)').matches)
     open('copy', 'Stored title', boards.copyDetail(copySelected, s, cal))
@@ -563,6 +560,20 @@ function render() {
     cost = xpFor(level + 1) - bar
   const xp = s.pass.xp - bar,
     pct = (xp / cost) * 100
+  const pending = s.achievements.some((name) => prizes.has(name) && !s.claimedBadges.includes(name))
+  const unseen = Object.values(s.discoveries).some((d) => d.unseen)
+  for (const [id, show] of Object.entries({
+    stats: pending, Achievements: pending, pass: level > s.pass.claimed,
+    quests: s.daily.slots.some((slot) => slot.reward && !slot.claimed), titles: unseen,
+  })) {
+    const button = $(id === 'Achievements' ? '[data-do=stats][data-id=Achievements]' : '#nav [data-id=' + id + ']')
+    if (!button) continue
+    button.classList.toggle('hasNotice', show)
+    if (show) button.setAttribute('aria-description', id === 'titles' ? 'New titles' : 'Unclaimed rewards')
+    else button.removeAttribute('aria-description')
+  }
+  const mark = $('[data-do=seen]')
+  if (mark) mark.hidden = !unseen
   showBuffs(s, tab !== 'menu', m.supporter)
   if (tab === 'menu') {
     set('#playLabel', s.rolls ? 'Continue' : 'Play')
@@ -617,6 +628,7 @@ function render() {
           (s.auto ? 'off' : 'polite') +
           '"><div class="kicker">' +
           (!shown ? 'Equipped' : shown.first ? 'New discovery' : shown.saved ? 'Roll #' + num(shown.roll) : 'Duplicate discarded') +
+          (shown?.xp ? ' · +' + num(shown.xp) + ' XP' : '') +
         '</div><h2 class="aura-type" style="' + titleType(t) + '">' +
           v.label(t.r, t.name === t.r.type ? t.r.name : t.name) +
           '</h2><div class="odds">' +
@@ -674,6 +686,33 @@ function render() {
   if (tab === 'stats' && prefs.stats === 'Overview') html('#metrics', v.metrics(s))
 }
 function receive({ data }) {
+  if (data.expired) {
+    discordLogout()
+    fail('Discord session expired. Sign in again to continue your account save.')
+    const login = document.createElement('button')
+    login.textContent = 'Sign in with Discord'
+    login.onclick = () => discordLogin().catch((error) => progress(0, error.message))
+    $('#retry').after(login)
+    $('#retry').textContent = 'Continue as guest'
+    return
+  }
+  if (data.account) showDiscordAccount(data.account)
+  if (data.guestUnavailable) toast('Guest save unavailable. Your account save is separate.')
+  if (data.guestRolls !== undefined) guestRolls = data.guestRolls
+  if (data.exitSave) {
+    exitSave = data
+    return
+  }
+  if (data.sync) {
+    if (data.sync === 'saved' || data.sync === 'conflict') exitSave = null
+    if (data.sync !== syncStatus && ['offline', 'conflict'].includes(data.sync)) toast(syncMessages[data.sync])
+    if (data.sync === 'conflict' && !dialog.open && !document.hidden && !revealing())
+      confirmAction('Another device saved progress', syncMessages.conflict, () => location.reload(), { label: 'Reload' })
+    syncStatus = data.sync
+    if (s) s.sync = syncMessages[syncStatus]
+    set('#syncStatus', syncMessages[syncStatus])
+    return
+  }
   if (data.error) {
     fail(data.error)
     return
@@ -700,13 +739,16 @@ function receive({ data }) {
   if (!data.state) return
   if (data.kind === 'resetData') {
     try {
-      for (const key of [...legacyKeys, archiveProgressKey]) localStorage.removeItem(key)
+      if (!discordAccount) for (const key of [...legacyKeys, archiveProgressKey]) localStorage.removeItem(key)
     } catch {}
     location.reload()
     return
   }
   const old = s
   s = data.state
+  s.supporter = data.modifiers.supporter
+  s.account = !!discordAccount
+  s.sync = syncMessages[syncStatus] || 'Sync pending'
   lastClock = s.clock
   offset = data.offset
   const seasonChanged = old && old.pass.number !== s.pass.number
@@ -727,6 +769,7 @@ function receive({ data }) {
   if (!old || !loader.hidden) return apply()
   if (seasonChanged || replacedSave) {
     if (dialog.open) dialog.close()
+    if (terminal) terminal.archive.stage = s.archiveStage || 0
     cinema.clear()
     $('#stage').dataset.roll = ''
     go(tab)
@@ -740,7 +783,7 @@ function receive({ data }) {
     live && !revealing() &&
     showingStock() &&
     (data.changed ||
-      ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator'].includes(data.kind))
+      ['copyEquip', 'copyLock', 'copyDiscard', 'craft', 'claim', 'operator', 'seen'].includes(data.kind))
   )
     requestCopies(copyCursor?.anchor, copyCursor?.back)
   if (data.notes?.length) {
@@ -751,8 +794,8 @@ function receive({ data }) {
   if (live) {
     if (data.kind === 'openCrate' && dialogKey === 'crate' && dialog.open) {
       if (data.drop) {
-        const crate = crateTypes[data.drop.type]
-        const spin = spinCrate(data.drop, s[crate.key])
+        const crate = crateTypes[data.drop[0].type]
+        const spin = spinCrate(data.drop, s[crate.key], () => s.settings)
         open('crate', crate.name, '')
         $('#modal > div:last-child').append(spin.reel)
         spin.play()
@@ -869,7 +912,7 @@ function importFile() {
     const value = await f.text()
     confirmAction(
       'Import save?',
-      'Replace this device’s progress with ' +
+      (discordAccount ? 'Replace your account’s progress on all devices with ' : 'Replace this device’s progress with ') +
         esc(f.name) +
         '? Your current save will become the backup.',
       () => send('import', null, value),
@@ -971,8 +1014,15 @@ document.addEventListener('click', (e) => {
       send('pickup', Number(id), Number(b.dataset.at))
       break
     case 'title':
+      if (s.discoveries[id]?.unseen) send('seen', id)
       open('title', titles.get(id).name, v.titleDetails(titles.get(id), s, cal))
       break
+    case 'eventToggle': {
+      const expanded = b.getAttribute('aria-expanded') !== 'true'
+      b.setAttribute('aria-expanded', expanded)
+      b.nextElementSibling.inert = !expanded
+      break
+    }
     case 'eventGroup': {
       const r = groups.get(id)
       open(
@@ -1060,8 +1110,9 @@ document.addEventListener('click', (e) => {
       showCrates(id)
       break
     case 'openCrate':
-      b.disabled = true
-      send('openCrate', id)
+      enableChimes()
+      for (const button of dialog.querySelectorAll('[data-do=openCrate]')) button.disabled = true
+      send('openCrate', id, Number(b.dataset.count))
       break
     case 'questSelect':
       questSelection = Number(id)
@@ -1120,7 +1171,7 @@ document.addEventListener('click', (e) => {
           '"><p>' +
           p.description +
           '</p>' +
-          v.payout(p.items) +
+          v.payout(payoutItems(p.items, s.supporter, s)) +
           '<p>' +
           (season
             ? 'This uses your one bundle choice from Season ' + roman(Number(season)) + '.'
@@ -1187,7 +1238,7 @@ document.addEventListener('click', (e) => {
     case 'resetData':
       confirmAction(
         'Reset game data?',
-        'This permanently clears your game progress, settings, and backups on this device. Export your save first if you want to keep a copy.',
+        (discordAccount ? 'This resets your account on all devices and clears backups here.' : 'This permanently clears guest progress, settings and backups on this device.') + ' Export first to keep a copy.',
         () => send('resetData'),
         { label: 'Reset Data', danger: true },
       )
@@ -1198,6 +1249,11 @@ document.addEventListener('click', (e) => {
     case 'roll':
       requestRoll()
       break
+    case 'sync':
+      set('#syncStatus', 'Syncing…')
+      send('sync')
+      break
+    case 'seen':
     case 'preset':
     case 'pause':
     case 'backup':
@@ -1269,6 +1325,7 @@ document.addEventListener('visibilitychange', () => {
     audio.pause()
     clearTimeout(uiTimer)
   } else {
+    if (discordAccount) refreshSession()
     audio.ambient()
     sky.apply(s.settings, cal)
     render()
@@ -1286,7 +1343,18 @@ function resize() {
 window.addEventListener('resize', resize)
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', resize)
 window.addEventListener('pagehide', () => {
-  worker?.terminate()
+  const session = discordSession()
+  if (session && exitSave && exitSave.accountId === session.id) {
+    const url = discordEndpoint()
+    url.search = new URLSearchParams({ action: 'save', account: session.id })
+    fetch(url, {
+      method: 'POST', keepalive: true, redirect: 'error', body: exitSave.exitSave,
+      headers: {
+        Authorization: 'Bearer ' + session.token, 'X-Discord-Proof': session.proof,
+        'Content-Type': 'application/octet-stream',
+      },
+    }).catch(() => {})
+  }
   release?.()
   audio.pause()
 })
@@ -1383,7 +1451,33 @@ function operator(command, args = []) {
     send('operator', id, { command, args, session: discordSession() })
   })
 }
+const syncMessages = {
+  pending: 'Saved locally · Sync pending',
+  saved: 'Saved to your Discord account.',
+  offline: 'Saved on this device. Cloud sync will retry when online.',
+  conflict: 'Another device saved progress. Reload to use it. Your local progress will be kept as a backup.',
+}
+let checkingSession = false
+async function refreshSession() {
+  if (!worker || !discordAccount || checkingSession) return
+  checkingSession = true
+  const result = await operator('account')
+  checkingSession = false
+  if (result.account) showDiscordAccount(result.account)
+  else if (result.status === 401) receive({ data: { expired: true } })
+  else {
+    clearTimeout(discordProfileExpiry)
+    discordProfileExpiry = setTimeout(refreshSession, 60000)
+  }
+}
+window.addEventListener('online', () => {
+  if (discordAccount && s) {
+    refreshSession()
+    send('sync')
+  }
+})
 function showDiscordAccount(account) {
+  if (account && !account.offline) rememberSession(discordSession(), account)
   discordAccount = account
   terminal?.setAccount(account)
   set('#discordLabel', account ? 'Discord · ' + account.username + ' · Sign out' : 'Sign in with Discord')
@@ -1400,17 +1494,13 @@ function showDiscordAccount(account) {
   if (account?.avatarUrl) avatar.src = account.avatarUrl
   else avatar.removeAttribute('src')
   clearTimeout(discordProfileExpiry)
-  if (Number.isFinite(account?.expiresIn))
-    discordProfileExpiry = setTimeout(signOutDiscord, account.expiresIn)
+  if (account) discordProfileExpiry = setTimeout(refreshSession, account.offline ? 60000 : 3600000)
 }
 async function signOutDiscord() {
-  if (discordAccount?.supporter) {
-    if (dialogKey === 'title' || dialogKey === 'copy') dialog.close()
-    if (cinema.current?.t.id === supporterId) cinema.clear()
-  }
-  discordLogout()
-  showDiscordAccount(null)
+  clearTimeout(discordProfileExpiry)
   await operator('logout')
+  discordLogout()
+  location.reload()
 }
 async function toggleTerminal() {
   if (terminal?.opened) {
@@ -1422,6 +1512,10 @@ async function toggleTerminal() {
       .then(({ Terminal }) => {
         terminal = new Terminal({
           operator,
+          archiveStorage: {
+            getItem: () => s.archiveStage || 0,
+            setItem: (_, stage) => send('archiveStage', null, Number(stage)),
+          },
           login: discordLogin,
           logout: signOutDiscord,
           status: () =>
@@ -1472,7 +1566,9 @@ async function start() {
           .catch(reject)
       })
     const legacy = {}
+    let archiveStage = 0
     try {
+      archiveStage = Number(localStorage.getItem(archiveProgressKey))
       for (const k of legacyKeys) {
         const value = localStorage.getItem(k)
         if (value !== null) legacy[k] = value
@@ -1483,6 +1579,11 @@ async function start() {
       worker.onerror = (e) =>
         s ? fail(e.message) : reject(Error(e.message || 'The game worker could not start.'))
       worker.onmessage = (e) => {
+        if (e.data.expired) {
+          receive(e)
+          resolve()
+          return
+        }
         if (!s && e.data.error) {
           reject(Error(e.data.error))
           return
@@ -1490,9 +1591,10 @@ async function start() {
         receive(e)
         if (s) resolve()
       }
-      worker.postMessage({ type: 'init', legacy, hidden: document.hidden, offset })
+      worker.postMessage({ type: 'init', legacy, archiveStage, session: discordSession(), hidden: document.hidden, offset })
     })
     await ready
+    if (!worker) return
     const reduced = await introChoice()
     if (reduced !== s.settings.reduced) send('setting', 'reduced', reduced)
     progress(1, 'Preparing asset cache')
@@ -1504,10 +1606,18 @@ async function start() {
     $('[data-do=play]').focus({ preventScroll: true })
     announce()
     if (discordReturnError) toast(discordReturnError)
-    if (discordSession()) {
-      const result = await operator('account')
-      if (result.account) showDiscordAccount(result.account)
-      else toast(result.text)
+    if (discordAccount) {
+      if (guestRolls !== undefined) {
+        dialog.addEventListener('close', () => send('guestDecided'), { once: true })
+        confirmAction('Copy your guest save?',
+          'Start this Discord account with the guest progress on this device (' + num(guestRolls) +
+          ' rolls)? Your guest save stays separate. Cancel to start fresh.', () => send('guestImport'), { label: 'Copy save' })
+      }
+      if (!discordAccount.offline) {
+        if (guestRolls !== undefined) dialog.addEventListener('close', refreshSession, { once: true })
+        else await refreshSession()
+      }
+      if (['offline', 'conflict'].includes(syncStatus)) toast(syncMessages[syncStatus])
     }
   } catch (e) {
     fail(e.message)

@@ -1,4 +1,4 @@
-import { encode, decode, migrate } from './save.js'
+import { encode, decode, migrate, validate } from './save.js'
 import { exportStock } from './stock.js'
 import { removedTitle } from './catalog.js'
 
@@ -27,9 +27,10 @@ function set(db, key, value) {
 // Each write checks its revision in the same transaction as the snapshot
 // and its inventory pages. Backup slots stay readable as the live slot changes.
 export class Store {
-  async open(legacy, now) {
+  async open(legacy, now, accountId) {
+    const name = 'unnamed-rng-v2' + (accountId ? ':' + accountId : '')
     this.db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('unnamed-rng-v2', 2)
+      const request = indexedDB.open(name, 2)
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains('saves')) request.result.createObjectStore('saves')
         for (const name of slots) request.result.createObjectStore(name)
@@ -50,6 +51,7 @@ export class Store {
         const s = await decode(raw, now)
         this.last = raw
         this.from = this.slots[key]
+        this.recovered = corrupt
         if (corrupt) s.announcement = 'Save recovered from the ' + key + ' snapshot.'
         if (key === 'previous' && this.from === this.slots.current) {
           for (const entry of (await this.get('stockUndo')) || [])
@@ -61,15 +63,24 @@ export class Store {
         corrupt = true
       }
     }
-    const s = migrate(legacy, now)
+    if (corrupt || this.revision) {
+      if (!accountId) throw Error('Could not read the saved game. Existing snapshots have been preserved.')
+      this.recovered = true
+    }
     this.from = this.slots.current
-    if (corrupt) s.announcement = 'Damaged saves were set aside. You can import a file in Data / Save.'
-    this.quarantine = corrupt
-    return s
+    return migrate(legacy, now)
   }
 
   get(key) {
     return read(this.db.transaction('saves').objectStore('saves').get(key))
+  }
+  async saveSync(meta) {
+    const tx = this.db.transaction('saves', 'readwrite')
+    tx.objectStore('saves').put(meta, 'cloud')
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve
+      tx.onabort = () => reject(tx.error)
+    })
   }
   readStock(key, slot = this.from) {
     const previous = this.previousPages.get(locationKey(key))
@@ -101,7 +112,9 @@ export class Store {
     }
   }
 
-  async write(s, changes = [], { backup = false, replace, imported = false, fresh = false, reset = false } = {}) {
+  async write(s, changes = [], { backup = false, replace, imported = false, fresh = false, reset = false, cloud } = {}) {
+    // Never rotate a valid snapshot out for one the next launch cannot load.
+    validate(s)
     const raw = await encode(s)
     const old = this.slots
     const source = replace || (this.copyBackup ? this.from : null)
@@ -128,6 +141,7 @@ export class Store {
         store.put(raw, 'current')
         store.put(next, 'slots')
         store.put(undo, 'stockUndo')
+        if (cloud) store.put(cloud, 'cloud')
         for (const name of new Set(Object.values(old)))
           if (!Object.values(next).includes(name)) tx.objectStore(name).clear()
         if (imported) store.put(this.last, 'backup')
@@ -158,12 +172,6 @@ export class Store {
           store.put(next, 'slots')
           return
         }
-        if (this.quarantine) {
-          for (const k of ['current', 'previous', 'backup']) {
-            const r = store.get(k)
-            r.onsuccess = () => store.put(r.result, 'damaged-' + k)
-          }
-        }
         for (const [key, before] of this.previousPages.values())
           set(tx.objectStore(this.from), key, before)
         if (source || fresh) {
@@ -181,12 +189,12 @@ export class Store {
     this.last = raw
     this.slots = next
     this.from = target
-    this.quarantine = false
+    this.onWrite?.(changes, !!(source || fresh || reset))
     this.copyBackup = false
     this.previousPages.clear()
   }
 
-  export() {
+  export(revision = this.revision) {
     return new Promise((resolve, reject) => {
       const parts = [
         '{"format":"unnamed-rng/2-collection","save":',
@@ -194,7 +202,15 @@ export class Store {
         ',"stock":[',
       ]
       let first = true
-      const request = this.db.transaction(this.from).objectStore(this.from).openCursor()
+      const tx = this.db.transaction(['saves', this.from])
+      const snapshot = tx.objectStore('saves').get('revision')
+      snapshot.onsuccess = () => {
+        if (snapshot.result !== revision) {
+          reject(Error('Save changed during export. Retry.'))
+          tx.abort()
+        }
+      }
+      const request = tx.objectStore(this.from).openCursor()
       request.onsuccess = () => {
         const cursor = request.result
         if (!cursor) {

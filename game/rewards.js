@@ -2,6 +2,36 @@ import { achievements, collectors, luckTiers, speedTiers } from './content.js'
 import { groups, titles, brews } from './catalog.js'
 import { integer } from './rng.js'
 
+export const maxCrates = 5
+
+// Fractional single-unit payouts (including ordinary roll XP) accumulate
+// separately per item so a run of small rewards still earns the full bonus.
+export function amount(n, supporter, s, key) {
+  if (!supporter) return n
+  if (n === 1) return (s?.bonus?.[key] || 0) >= 7 ? 2 : 1
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.round(n * 13 / 10))
+}
+export function payoutItems(items, supporter, s) {
+  return Object.fromEntries(Object.entries(items).map(([id, n]) => [id, amount(n, supporter, s, id)]))
+}
+export function earned(s, key, n, supporter, times = 1) {
+  if (!supporter || n !== 1) return amount(n, supporter) * times
+  const bonus = s.bonus ??= {}
+  const tenths = (bonus[key] || 0) + times * 3
+  bonus[key] = tenths % 10
+  return times + Math.floor(tenths / 10)
+}
+export function addXP(s, n, supporter) {
+  const xp = earned(s, 'xp', n, supporter)
+  s.pass.xp = Math.min(Number.MAX_SAFE_INTEGER, s.pass.xp + xp)
+  return xp
+}
+export function rollXP(rank) {
+  if (rank < 100) return 1
+  if (rank < 1000) return 2
+  return 5 * 3 ** (Math.floor(Math.log10(rank)) - 3)
+}
+
 // Weights are hundredths of a percent. Only regular drops feed the pass and badges.
 export const cratePool = [
   ['Common', 'luckyPotion', 25, 2500],
@@ -102,6 +132,6 @@ function prize(a) {
   const pool = pools[tier]
   const index = [...a.name].reduce((sum, c) => sum + c.codePointAt(0), 0) % pool.length
   const drop = pool[index]
-  return { luck, speed, items: { [drop.id]: tier === 0 ? 5 : drop.quantity } }
+  return { luck, speed, xp: [100, 250, 500, 1000, 2500][tier], items: { [drop.id]: tier === 0 ? 5 : drop.quantity } }
 }
 export const prizes = new Map(badges.map((a) => [a.name, prize(a)]))

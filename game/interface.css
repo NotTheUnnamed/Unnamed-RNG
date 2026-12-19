@@ -1114,3 +1114,125 @@ input[type='range']::-moz-range-thumb {
     min-height: 18rem;
   }
 }
+
+/* Reward and discovery indicators */
+.hasNotice { position: relative }
+.hasNotice::after {
+  content: '';
+  position: absolute;
+  top: .28rem;
+  right: .32rem;
+  width: .52rem;
+  height: .52rem;
+  border-radius: 50%;
+  background: #ff535c;
+  box-shadow: 0 0 0 2px #111b33, 0 0 8px #ff535c88;
+}
+.rewardXP { color: var(--amber); font-weight: 700; margin: .4rem 0 }
+#buffDock .dockPause {
+  width: auto;
+  aspect-ratio: auto;
+  display: flex;
+  gap: .5rem;
+  padding: .65rem .8rem;
+  color: var(--amber);
+}
+#page .newTitle {
+  border-color: #ffcd6e;
+  box-shadow: inset 0 0 0 1px #ffcd6e;
+}
+#page .newTitle::before {
+  content: 'NEW';
+  position: absolute;
+  z-index: 1;
+  left: .25rem;
+  top: .25rem;
+  color: #342103;
+  background: #ffcd6e;
+  font: 800 .58rem/1.5 system-ui;
+  letter-spacing: .05em;
+  padding: 0 .28rem;
+  border-radius: .22rem;
+}
+body:not(.reduced) #page .newTitle {
+  animation: newBorder 2.4s ease-in-out infinite alternate;
+}
+@keyframes newBorder {
+  to { border-color: #9febff; box-shadow: inset 0 0 0 2px #9febff, inset 0 0 13px #9febff52 }
+}
+#page [data-do=seen] { padding: .3rem .55rem; font-size: .78rem; min-width: 0 }
+@media (max-width: 600px) {
+  .titleNav:has([data-do=seen]:not([hidden])) #completion { display: none }
+}
+
+/* Annual event accordion */
+#modal .eventCard {
+  border-radius: .85rem;
+  border: 1px solid color-mix(in srgb, var(--event) 26%, transparent);
+  background: #0a1223a6;
+  margin-block: 0;
+  overflow: hidden;
+}
+#modal .eventToggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  padding: .9rem;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  white-space: normal;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--event) 9%, transparent), transparent);
+}
+#modal .eventToggle:hover, #modal .eventToggle[aria-expanded=true] {
+  background-color: color-mix(in srgb, var(--event) 7%, transparent);
+}
+.eventToggle b, .eventToggle small { display: block }
+.eventToggle b { font-size: 1.08rem; color: var(--event) }
+.eventToggle span span { font-size: .86rem; font-weight: 500 }
+.eventToggle small { color: var(--dim); margin-top: .18rem; font-weight: 400 }
+.eventIcon {
+  display: grid;
+  place-items: center;
+  width: 2.45rem;
+  height: 2.45rem;
+  color: var(--event);
+  border-radius: .68rem;
+  background: color-mix(in srgb, var(--event) 12%, transparent);
+}
+.eventToggle > i { transition: transform .25s ease; color: var(--event) }
+.eventToggle[aria-expanded=true] > i { transform: rotate(180deg) }
+.eventBody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s ease, opacity .22s; opacity: 0 }
+.eventBody > div { overflow: hidden; padding: 0 1rem; min-height: 0 }
+.eventToggle[aria-expanded=true] + .eventBody { grid-template-rows: 1fr; opacity: 1 }
+.eventBody .actions { margin: .55rem 0 1rem }
+#modal .eventBody p { line-height: 1.5; margin: .8rem 0 }
+
+/* Compact reels leave room for all five results on a phone. */
+.openChoices { display: flex; gap: .32rem; flex-wrap: wrap }
+.openChoices button { flex: 1; padding: .48rem .3rem; min-width: 3.1rem; font-size: .84rem }
+.crateBatch .actions { justify-content: center; margin-top: .6rem }
+.crateBatch.multiple .crateLane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36%;
+  background: #060d20;
+  border-radius: .55rem;
+  overflow: hidden;
+  margin-top: .35rem;
+}
+.multiple .reel { padding: .48rem 0 }
+.multiple .reel::before, .multiple .reel::after { border-width: .44rem }
+.multiple .reelStrip { width: clamp(3.4rem, 9dvh, 5rem) }
+.multiple .prize { padding: .25rem 0; place-content: center }
+.multiple .prize :is(small, b, span) { display: none }
+.multiple .prize img { height: clamp(2.4rem, 7.4dvh, 4.25rem); width: clamp(2.4rem, 7.4dvh, 4.25rem) }
+.multiple .win {
+  min-height: 0;
+  padding: .3rem;
+  font-size: clamp(.72rem, 1.8dvh, .93rem);
+  gap: .2rem;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--grade) 15%, transparent));
+}
+.crateBatch .win b { color: #fff }

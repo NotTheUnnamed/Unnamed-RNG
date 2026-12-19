@@ -4,7 +4,7 @@ export const cacheName = 'unnamed-rng-assets-' + revision
 export async function preload(report, signal) {
   if (!('caches' in globalThis) || !navigator.serviceWorker)
     throw Error('Full preloading needs a secure browser with storage enabled.')
-  const registration = await navigator.serviceWorker.register('sw.js?boot=9', {
+  const registration = await navigator.serviceWorker.register('sw.js?boot=10', {
     type: 'module',
     updateViaCache: 'none',
   })

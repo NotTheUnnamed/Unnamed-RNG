@@ -1,5 +1,6 @@
 const key = 'rng-discord-proof'
 const sessionKey = 'rng-discord-session'
+const remembered = 'rng-discord-v2'
 const attemptKey = 'rng-discord-endpoint'
 const alphabet = (bytes) => Array.from(bytes, (n) => String.fromCharCode(n)).join('')
 const base64url = (bytes) => btoa(alphabet(bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
@@ -18,9 +19,27 @@ export function discordEndpoint() {
 }
 
 export function discordSession() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(remembered))
+    if (stored?.token && credential.test(stored.proof)) return stored
+  } catch {}
   const proof = sessionStorage.getItem(key)
   const token = sessionStorage.getItem(sessionKey)
   if (credential.test(proof || '') && token) return { proof, token }
+}
+
+export function rememberSession(session, account) {
+  const token = account?.renewed || session.token
+  const saved = { token, proof: session.proof, id: account?.id, username: account?.username }
+  sessionStorage.setItem(key, saved.proof)
+  sessionStorage.setItem(sessionKey, token)
+  try {
+    localStorage.setItem(remembered, JSON.stringify(saved))
+    // Prevent a duplicated tab from reviving a signed-out session.
+    sessionStorage.removeItem(sessionKey)
+    sessionStorage.removeItem(key)
+  } catch {}
+  return saved
 }
 
 export function acceptDiscordReturn() {
@@ -30,7 +49,8 @@ export function acceptDiscordReturn() {
   if (!token && !error) return
   history.replaceState(null, '', location.pathname + location.search)
   if (token && sessionStorage.getItem(attemptKey) && credential.test(sessionStorage.getItem(key) || ''))
-    sessionStorage.setItem(sessionKey, token)
+    rememberSession({ token, proof: sessionStorage.getItem(key) })
+  sessionStorage.removeItem(attemptKey)
   return error
 }
 
@@ -52,6 +72,7 @@ export async function discordLogin() {
 }
 
 export function discordLogout() {
+  try { localStorage.removeItem(remembered) } catch {}
   for (const name of [key, sessionKey, attemptKey]) sessionStorage.removeItem(name)
 }
 
@@ -65,7 +86,7 @@ export async function verifiedDiscord(session) {
     cache: 'no-store',
     signal: AbortSignal.timeout(5000),
   })
-  if (!request.ok) throw Error('Discord session unavailable. Sign in again.')
+  if (!request.ok) throw Object.assign(Error('Discord session unavailable. Sign in again.'), { status: request.status })
   const account = await request.json()
   // The verified Creator gets both titles and the Supporter buff. Admin access alone grants neither.
   account.supporter = account.supporter === true || account.owner === true

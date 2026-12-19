@@ -22,7 +22,7 @@ function server() {
       return res.writeHead(400).end()
     }
     const name = requestPath.replace(/^\/(Unnamed-RNG\/)?/, '') || 'index.html'
-    if (name === 'api/creator') {
+    if (name === 'api/creator' || name === 'api/discord') {
       res.status = (status) => {
         res.statusCode = status
         return res
@@ -31,7 +31,20 @@ function server() {
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify(body))
       }
-      return import('../api/creator.js')
+      if (name === 'api/discord' && req.method === 'POST') {
+        const chunks = []
+        req.on('data', chunk => chunks.push(chunk))
+        req.on('end', async () => {
+          try {
+            const body = Buffer.concat(chunks)
+            req.body = req.headers['content-type'] === 'application/octet-stream' ? body : JSON.parse(body)
+            const { default: handler } = await import('../backend/api/discord.js')
+            await handler(req, res)
+          } catch { res.status(400).end() }
+        })
+        return
+      }
+      return import(name === 'api/discord' ? '../backend/api/discord.js' : '../api/creator.js')
         .then(({ default: handler }) => handler(req, res))
         .catch(() => res.status(503).end())
     }

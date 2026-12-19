@@ -223,7 +223,7 @@
       async function start() {
         const workers = navigator.serviceWorker
         // Older cached scripts expect intro buttons that are no longer present.
-        const workerURL = new URL('sw.js?boot=9', document.baseURI)
+        const workerURL = new URL('sw.js?boot=10', document.baseURI)
         if (workers?.controller && workers.controller.scriptURL !== workerURL.href) {
           const changed = new Promise((resolve) =>
             workers.addEventListener('controllerchange', resolve, { once: true }),

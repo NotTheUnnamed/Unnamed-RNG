@@ -12,7 +12,7 @@ import {
   buckets,
 } from './catalog.js'
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
-import { badges, gradeOf, prizes, badgeTotals, badgeProgress } from './rewards.js'
+import { amount, payoutItems, badges, gradeOf, prizes, badgeTotals, badgeProgress } from './rewards.js'
 import { ingredients, tier } from './engine.js'
 import { byEvent, date, remaining, roman, countdown } from './calendar.js'
 import { bundleLevel, levelOf, xpFor, reward, pendingChoice } from './pass.js'
@@ -215,7 +215,7 @@ export function titleCard(t, s, cal) {
       (r.pass ? 'Level 200' : r.event || r.legacy || r.descended || r.gate ? available(t, cal) : '') +
       '</small>',
     id,
-    'tile title-tile ' + (n ? 'owned ' : '') + (r.pass || r.discord ? 'exclusive' : ''),
+    'tile title-tile ' + (s.discoveries[id]?.unseen ? 'newTitle ' : '') + (n ? 'owned ' : '') + (r.pass || r.discord ? 'exclusive' : ''),
   )
 }
 export function titleDetails(t, s, cal) {
@@ -224,7 +224,7 @@ export function titleDetails(t, s, cal) {
     n = s.owned[id] || 0,
     f = s.favorites.includes(id)
   const note = r.discord
-    ? r.creator ? 'Awarded when the creator signs in with Discord.' : 'Supporters unlock this title and its theme, Petrichor. While signed in, you get 1.3× final luck with any title equipped.'
+    ? r.creator ? 'Awarded when the creator signs in with Discord.' : 'Supporters unlock this title and its theme, Petrichor. While signed in, you get 1.3× final luck, reward quantities and XP with any title equipped.'
     : r.pass
     ? 'Claim level 200 in any season.'
     : r.descended
@@ -396,7 +396,7 @@ export function potionInfo(s, id, craft) {
   )
 }
 export function passDetails(s, level) {
-  const a = reward(s.pass.number, level),
+  const a = reward(s.pass.number, level, s.supporter, s),
     earned = level <= levelOf(s.pass.xp),
     claimed = level <= s.pass.claimed
   return (
@@ -419,6 +419,7 @@ export function passDetails(s, level) {
     '">' +
     a.grade +
     ' reward</div>' +
+    (a.milestone ? '<p class="rewardXP">Milestone · Includes a triple potion stack</p>' : '') +
     payout(a.items) +
     btn(
       'claim',
@@ -437,7 +438,7 @@ export function seasonHistory(s) {
   return (
     '<p>' +
     num(s.completions) +
-    ' completed seasons</p><p class="muted">Earn 1 XP per roll, 10 extra for a new title and 100 every 1,000 rolls. The first level costs 300 XP. Each level costs 290 more until level 200. Overflow costs 58,300 XP per level. Unclaimed rewards arrive automatically when the season ends.</p>' +
+    ' completed seasons</p><p class="muted">Rolls earn 1 XP, rising to 2 at 1 in 100, 5 at 1 in 1,000 and 15 at 1 in 10,000. Each further tenfold increase triples XP. New titles add 10 XP and every 1,000th roll adds 100. Quests and achievements also award XP. The first level costs 300 XP. Each level costs 290 more until level 200. Overflow costs 58,300 XP per level. Unclaimed rewards arrive automatically when the season ends.</p>' +
     s.archive
       .map(
         (a) =>
@@ -516,11 +517,11 @@ export function badgeDetail(s) {
   if (!a) return '<p class="muted">No matching achievements.</p>'
   const done = s.achievements.includes(a.name)
   const claimed = s.claimedBadges.includes(a.name)
-  const { items, luck, speed } = prizes.get(a.name)
+  const { items, luck, speed, xp } = prizes.get(a.name)
   return `<div class="badgeHero">${icon(done ? 'trophy' : 'lock')}
     <h3>${esc(a.name)}</h3><small>${esc(goalText(a))}</small></div>
     <div class="separator">Rewards</div>
-    ${payout(items)}
+    ${payout(payoutItems(items, s.supporter, s))}<p class="rewardXP">+${num(amount(xp, s.supporter))} Season XP</p>
     ${luck ? '<div class="permanent">Collector tier · automatic<b>+' + luck + '% luck' + (speed ? ' · +' + speed + '% speed' : '') + '</b><small>Only your highest tier applies.</small></div>' : ''}
     ${btn('badgeClaim', claimed ? 'Claimed' : done ? 'Claim reward' : a.unobtainable ? 'Retired' : 'Locked', a.name, 'gold', claimed || !done)}`
 }
@@ -693,7 +694,9 @@ export function settingsView(s) {
         btn('tiers', 'Skip by tier')
       : '') +
     (cat === 'Data / Save'
-      ? '<p>Progress saves automatically on this device. Export a file before changing browsers or clearing site data.</p><div class="actions">' +
+      ? (s.account ? '<p>Discord account · <span id="syncStatus">' + esc(s.sync) + '</span></p>' +
+          btn('sync', icon('cloud-arrow-up') + ' Sync now') : '<p>Guest progress saves in this browser. Export before clearing site data.</p>') +
+        '<div class="actions">' +
         btn('export', icon('download') + ' Export save') +
         btn('import', icon('upload') + ' Import save') +
         btn('backup', 'Create backup') +
@@ -721,40 +724,23 @@ export function eventView(cal, s, now) {
         const rows = [...groups.values()].filter((r) => r.event === e.id)
         const all = rows.flatMap((r) => r.entries),
           n = all.filter((t) => s.discoveries[t.id]).length
-        return (
-          '<details ' +
-          (e.active || e === cal.focus ? 'open' : '') +
-          '><summary><b style="color:' +
-          e.color +
-          '">' +
-          icon(e.icon) +
-          ' ' +
-          e.name +
-          (e.active ? ' · Live' : '') +
-          '</b> ' +
-          date(e.start) +
-          ' – ' +
-          date(e.end - 1) +
-          '<small data-event="' +
-          e.id +
-          '">' +
-          countdown(e, now) +
-          '</small></summary><p>' +
-          e.story +
-          '</p>' +
-          (all.length
-            ? '<small>' +
-              n +
-              ' / ' +
-              all.length +
-              ' discovered · ' +
+        const expanded = e.active || e === cal.focus
+        return `<section class="eventCard" style="--event:${e.color}">
+          <button class="eventToggle" data-do="eventToggle" aria-expanded="${expanded}" aria-controls="event-${e.id}">
+            <span class="eventIcon">${icon(e.icon)}</span>
+            <span><b>${e.name}${e.active ? ' · Live' : ''}</b>
+              <span>${date(e.start)} – ${date(e.end - 1)}</span>
+              <small data-event="${e.id}">${countdown(e, now)}</small>
+            </span>${icon('chevron-down')}
+          </button>
+          <div class="eventBody" id="event-${e.id}" ${expanded ? '' : 'inert'}><div>
+            <p>${e.story}</p>
+            ${all.length ? '<small>' + n + ' / ' + all.length + ' discovered · ' +
               (e.active ? 'Available now' : 'Unavailable until ' + date(e.start)) +
               '</small><div class="actions">' +
-              rows.map((r) => btn('eventGroup', label(r) + ' ' + r.label, r.id)).join('') +
-              '</div>'
-            : '') +
-          '</details>'
-        )
+              rows.map((r) => btn('eventGroup', label(r) + ' ' + r.label, r.id)).join('') + '</div>' : ''}
+          </div></div>
+        </section>`
       })
       .join('')
   )

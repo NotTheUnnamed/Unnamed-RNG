@@ -8,7 +8,7 @@ const supporterIds = new Set([
   '1248988886605103222', // Mythic
   '478866862537441291', // Blodhest
 ])
-const oneHour = 3600_000
+const sessionLifetime = 30 * 86_400_000
 const csrfCookie = '__Host-rng-discord'
 const credential = /^[A-Za-z0-9_-]{43}$/
 const sessionId = /^[0-9]{17,20}$/
@@ -87,22 +87,35 @@ export default async function handler(req, res) {
   if (origin === cfg.game.origin || origin === cfg.redirect.origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Vary', 'Origin')
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Discord-Proof')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Discord-Proof, Content-Type')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
   }
   if (req.method === 'OPTIONS') return res.status(204).end()
-  if (req.method !== 'GET') return res.status(405).end()
+  if (req.method !== 'GET' && !(action === 'save' && req.method === 'POST')) return res.status(405).end()
   if (!cfg.key) return res.status(503).json({ error: 'The Discord service still needs to be configured.' })
-  if (action === 'status') {
-    res.setHeader('X-RNG-Auth-Version', '2')
+  if (action === 'status' || action === 'save') {
+    res.setHeader('X-RNG-Auth-Version', '3')
     const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
     const proof = req.headers['x-discord-proof']
     const session = unseal(cfg.key, 'session', token)
     if (!session || !credential.test(proof || '') || !equal(session.challenge, proofOf(proof))) return authFailed(res)
+    if (action === 'save') {
+      if (query.get('account') !== session.id) return authFailed(res)
+      if (req.method === 'POST' && !req.body) return res.status(400).end()
+      const { saveRequest } = await import('../saves.js')
+      return saveRequest(req, res, session.id, query)
+    }
+    let renewed
+    if (session.expires - Date.now() < sessionLifetime / 2) {
+      session.expires = Date.now() + sessionLifetime
+      renewed = seal(cfg.key, 'session', session)
+    }
     const owner = session.id === ownerId
     const admin = owner || cfg.admins.has(session.username + ':' + session.id)
 
     return res.status(200).json({
+      id: session.id,
+      renewed,
       username: session.username,
       displayName: session.displayName,
       avatarUrl: session.avatarUrl,
@@ -160,7 +173,7 @@ export default async function handler(req, res) {
       displayName: (typeof global_name === 'string' && global_name.trim().slice(0, 32)) || username,
       avatarUrl: avatarUrl({ id, avatar, discriminator }),
       challenge: pending.challenge,
-      expires: Date.now() + oneHour,
+      expires: Date.now() + sessionLifetime,
     })
     return replyToGame(res, cfg, 'discord_session', token)
   } catch {

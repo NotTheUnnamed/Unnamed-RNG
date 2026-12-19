@@ -25,11 +25,7 @@ export class Terminal {
     this.log = this.el.querySelector('.terminal-log')
     this.access = this.el.querySelector('.terminal-access')
     this.feedback = this.el.querySelector('.terminal-feedback')
-    let saved
-    try {
-      saved = window.localStorage
-    } catch {}
-    this.archive = new Archive(saved)
+    this.archive = new Archive(hooks.archiveStorage)
     this.history = []
     this.position = -1
     this.role = 'guest'

@@ -16,12 +16,15 @@ let expanded = false,
   current,
   effects,
   lastKey
+const pause = document.createElement('button')
+pause.className = 'dockPause'
+pause.dataset.do = 'pause'
 const exiting = new Map()
 const cards = new Map()
 const supporterBuff = {
   name: 'Supporter',
-  bonus: '1.3× final luck',
-  detail: 'Multiplies your luck after all other boosts.',
+  bonus: '1.3× luck and rewards',
+  detail: 'Also increases XP, potions and crate rewards.',
 }
 const images = {
   basicPotion: 'Basic',
@@ -98,7 +101,7 @@ function layout(animate) {
   const old = new Map()
   if (animate) for (const card of dock.children) old.set(card, card.getBoundingClientRect())
   const ids = Object.keys(effects)
-  if (ids.length <= 5) expanded = false
+  if (!ids.length) expanded = false
   dock.classList.toggle('expanded', expanded)
   dock.classList.toggle('paused', !!current.paused)
   const visible = ids.slice(0, expanded ? ids.length : 5)
@@ -112,10 +115,14 @@ function layout(animate) {
     card.lastChild.textContent = current.paused ? 'Ⅱ' : buff.uses ? '×' + num(buff.uses) : ''
     return card
   })
-  if (ids.length > 5) {
+  if (expanded) {
+    pause.innerHTML = icon(current.paused ? 'play' : 'pause') + (current.paused ? ' Resume boosts' : ' Pause boosts')
+    next.push(pause)
+  }
+  if (ids.length) {
     more.innerHTML =
       icon(expanded ? 'minus' : 'plus') +
-      (expanded ? '' : '<small>' + (ids.length - 5) + ' more</small>')
+      (expanded || ids.length <= 5 ? '' : '<small>' + (ids.length - 5) + ' more</small>')
     more.setAttribute('aria-label', expanded ? 'Collapse buffs' : 'Show all buffs')
     more.setAttribute('aria-expanded', expanded)
     next.push(more)
@@ -140,7 +147,7 @@ function layout(animate) {
 function refresh() {
   const motion = !document.body.classList.contains('reduced')
   const expired = [...dock.children].filter(
-    (el) => el !== more && !exiting.has(el) && !effects[el.dataset.id],
+    (el) => el !== more && el !== pause && !exiting.has(el) && !effects[el.dataset.id],
   )
   if (!motion || !expired.length) {
     if (!exiting.size) layout(motion)

@@ -6,6 +6,7 @@ import { compile, sample, integer } from './rng.js'
 import { validSetting, presets } from './preferences.js'
 import {
   DAY,
+  boardXP,
   utcDay,
   markQuest,
   markQuestRoll,
@@ -14,7 +15,7 @@ import {
   reconcileDay,
 } from './quests.js'
 import { stockAbility } from './stock.js'
-import { crateTypes, drawCrate, prizes, inVault } from './rewards.js'
+import { earned, addXP, rollXP, maxCrates, crateTypes, drawCrate, prizes, inVault } from './rewards.js'
 
 const milestone = (key) => achievements.filter((a) => a[key] != null).sort((a, b) => a[key] - b[key])
 const rollGoals = milestone('count'),
@@ -180,14 +181,14 @@ export class Engine {
     if (t >= this.dayEnd) {
       if (questTime) this.quest('online', Math.max(0, this.dayEnd - s.clock))
       const day = utcDay(t)
-      const rewards = reconcileDay(s, day)
+      const rewards = reconcileDay(s, day, this.m.supporter)
       if (rewards) this.note('Daily quest rewards collected')
       this.dayEnd = (day + 1) * DAY
       if (questTime) this.quest('online', t - day * DAY)
     } else if (questTime) this.quest('online', elapsed)
     s.clock = t
     if (t >= this.end) {
-      transition(s, t)
+      transition(s, t, this.m.supporter)
       this.end = seasonAt(t).end
     }
     if (t >= this.calendar.next) {
@@ -209,8 +210,11 @@ export class Engine {
     // Online time can finish yesterday's board while crossing midnight.
     const halloween = calendar(this.s.daily.day * DAY).halloween
     const key = halloween ? 'halloweenCrates' : 'crates'
-    this.s[key] = Math.min(Number.MAX_SAFE_INTEGER, this.s[key] + 1)
-    this.note('Daily quests complete · +1 ' + (halloween ? 'Halloween' : 'Potion') + ' Crate')
+    const count = earned(this.s, key, 1, this.m.supporter)
+    this.s.daily.crateCount = count
+    const xp = addXP(this.s, boardXP, this.m.supporter)
+    this.s[key] = Math.min(Number.MAX_SAFE_INTEGER, this.s[key] + count)
+    this.note('Daily quests complete · +' + xp + ' XP · +' + count + ' ' + (halloween ? 'Halloween' : 'Potion') + ' Crate')
   }
   expire(id) {
     delete this.s.effects[id]
@@ -227,7 +231,7 @@ export class Engine {
       luck = m.multiplier
     const skipped = s.discard.includes(r.bucket) || r.rank < s.settings.skip
     const saved = !skipped || first || s.favorites.includes(id)
-    if (first) s.discoveries[id] = { roll: s.rolls, luck, time: t }
+    if (first) s.discoveries[id] = { roll: s.rolls, luck, time: t, unseen: true }
     if (saved) {
       s.owned[id] = (s.owned[id] || 0) + 1
       const serial = this.onCopy?.(id, { roll: s.rolls, luck, time: t })
@@ -252,7 +256,8 @@ export class Engine {
       this.results.push(h)
       if (this.playing) this.sceneLocked = true
     }
-    s.pass.xp += 1 + (first ? 10 : 0) + (s.rolls % 1000 === 0 ? 100 : 0)
+    const baseXP = rollXP(r.descended ? 333 : r.rank)
+    h.xp = addXP(s, baseXP + (first ? 10 : 0) + (s.rolls % 1000 === 0 ? 100 : 0), m.supporter)
     s.next = t + m.delay + (auto ? 5 : 0)
     let update = false
     for (const key of this.consumed) {
@@ -296,7 +301,8 @@ export class Engine {
   action({ type, id, value }) {
     const s = this.s,
       t = s.clock,
-      p = brews.get(id)
+      p = brews.get(id),
+      supporter = this.m.supporter
     switch (type) {
       case 'play':
         this.playing = true
@@ -338,26 +344,32 @@ export class Engine {
         if (!Object.hasOwn(crateTypes, type)) break
         const { key, pool, seasonal } = crateTypes[type]
         if (seasonal && !this.calendar.halloween) break
-        if (!s[key]) break
-        const drop = drawCrate(undefined, pool)
-        s[key]--
-        grant(s, { [drop.id]: drop.quantity })
-        return { ...drop, type }
+        const count = value ?? 1
+        if (!Number.isInteger(count) || count < 1 || count > maxCrates || s[key] < count) break
+        s[key] -= count
+        return Array.from({ length: count }, () => {
+          const drop = drawCrate(undefined, pool)
+          const quantity = earned(s, drop.id, drop.quantity, supporter)
+          grant(s, { [drop.id]: quantity })
+          return { ...drop, type, quantity }
+        })
       }
       case 'badgeClaim':
         if (this.unlocked.has(id) && prizes.has(id) && !s.claimedBadges.includes(id)) {
-          grant(s, prizes.get(id).items)
+          const prize = prizes.get(id)
+          grant(s, prize.items, 1, supporter)
+          addXP(s, prize.xp, supporter)
           s.claimedBadges.push(id)
           this.note('Reward collected · ' + id)
         }
         break
       case 'questClaim':
-        if (value === s.daily.day && claimQuest(s, Number(id))) this.note('Quest reward collected')
+        if (value === s.daily.day && claimQuest(s, Number(id), supporter)) this.note('Quest reward collected')
         break
       case 'questAll':
         if (value === s.daily.day) {
           let total = 0
-          for (let i = 0; i < s.daily.slots.length; i++) if (claimQuest(s, i)) total++
+          for (let i = 0; i < s.daily.slots.length; i++) if (claimQuest(s, i, supporter)) total++
           if (total) this.note('Quest rewards collected')
         }
         break
@@ -372,7 +384,7 @@ export class Engine {
       case 'claim':
         if (id === s.pass.number) {
           const before = s.pass.claimed
-          const n = claim(s, value)
+          const n = claim(s, value, supporter)
           if (before < bundleLevel && s.pass.claimed >= bundleLevel)
             this.note('Choose one bundle in Potions → Legacy bundles')
           if (n) this.note(n + ' pass reward' + (n === 1 ? '' : 's') + ' collected')
@@ -385,20 +397,27 @@ export class Engine {
           this.note('This bundle is available during Halloween. Your choice is saved.')
           break
         }
-        grant(s, pack.items)
+        grant(s, pack.items, 1, supporter)
         s.bundleChoices[value] = id
         this.note(pack.name + ' claimed')
         break
       }
       case 'goodbye':
         if (!s.goodbye) {
-          grant(s, goodbye)
+          grant(s, goodbye, 1, supporter)
           s.goodbye = true
           this.note('Spoid stash claimed')
         }
         break
       case 'equip':
         if (id === null || (s.owned[id] && titles.has(id))) s.equipped = id
+        break
+      case 'archiveStage':
+        if (Number.isInteger(value) && value > (s.archiveStage || 0) && value <= 4) s.archiveStage = value
+        break
+      case 'seen':
+        if (id && s.discoveries[id]) delete s.discoveries[id].unseen
+        if (!id) for (const d of Object.values(s.discoveries)) delete d.unseen
         break
       case 'favorite':
         if (titles.has(id) && s.owned[id]) toggle(s.favorites, id)
@@ -422,7 +441,7 @@ export class Engine {
       case 'pickup':
         if (this.drops[id]?.id && this.drops[id].at === value && this.drops[id].until > t) {
           const key = this.drops[id].id
-          grant(s, { [key]: 1 })
+          grant(s, { [key]: 1 }, 1, supporter)
           this.drops[id] = pickup(t, spawns[id])
           this.note('Found ' + brews.get(key).name)
         }

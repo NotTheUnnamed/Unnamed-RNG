@@ -250,6 +250,7 @@ export function validate(s) {
     requireValid(
       brews.has(id) && nat(b?.end) && nat(b.uses) && !!b.uses === !!brews.get(id).consumeOnRoll,
     )
+  requireValid(s.archiveStage === undefined || (nat(s.archiveStage) && s.archiveStage <= 4))
   s.daily ??= startDay(utcDay(s.clock))
   requireValid(validDaily(s.daily, s.clock))
   s.crates ??= Number(s.daily.complete)
@@ -264,6 +265,8 @@ export function validate(s) {
       new Set(s.claimedBadges).size === s.claimedBadges.length &&
       s.claimedBadges.every((name) => prizes.has(name)),
   )
+  if (s.bonus !== undefined)
+    requireValid(record(s.bonus) && Object.values(s.bonus).every((n) => nat(n) && n < 10))
   const p = s.pass
   requireValid(nat(p.xp))
   upgradePass(p)
@@ -301,7 +304,7 @@ export function validate(s) {
   requireValid(
     Array.isArray(s.history) &&
       s.history.length <= 80 &&
-      s.history.every((h) => titles.has(h?.id) && nat(h.roll) && Number.isFinite(h.luck)),
+      s.history.every((h) => titles.has(h?.id) && nat(h.roll) && Number.isFinite(h.luck) && (h.xp === undefined || nat(h.xp))),
   )
   if (s.bundleChoices === undefined) {
     s.bundleChoices = {}

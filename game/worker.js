@@ -1,4 +1,5 @@
 import { Engine, ingredients } from './engine.js'
+import { CloudSave } from './cloud.js'
 import { Store } from './storage.js'
 import { Stock, importStock, stockAbility } from './stock.js'
 import { blank, decode, validate } from './save.js'
@@ -8,7 +9,7 @@ import { mergeDaily } from './quests.js'
 import { verifiedDiscord } from './discord.js'
 
 const store = new Store()
-let operator
+let operator, cloud, accountId, firstGuest
 let game,
   stock,
   timer,
@@ -132,6 +133,7 @@ async function loadProgress(msg, now) {
   restored.auto = false
   const source = type === 'restore' && restored.stock ? store.slots.backup : 'empty'
   const [next, incoming] = create(restored, source)
+  next.setSupporterUntil(game.supporterUntil)
   next.advance(now)
   restored.daily = mergeDaily(current.daily, restored.daily)
   if (current.pass.number === restored.pass.number && current.pass.claimed > restored.pass.claimed) {
@@ -146,7 +148,6 @@ async function loadProgress(msg, now) {
   }
   next.playing = game.playing
   next.hidden = game.hidden
-  next.setSupporterUntil(game.supporterUntil)
   if (next.m.supporter && !restored.owned[supporterId]) {
     const { awardDiscordTitle } = await import('./operator-lab.js')
     awardDiscordTitle(next, supporter)
@@ -208,11 +209,57 @@ async function step(msg) {
   if (type === 'init') {
     if (game) return
     offset = msg.offset || 0
-    const s = await store.open(msg.legacy, clock())
+    let account
+    if (msg.session) {
+      try {
+        account = await verifiedDiscord(msg.session)
+      } catch (error) {
+        if (error.status === 401) return postMessage({ expired: true })
+        if (!msg.session.id) throw Error('Could not verify Discord. Retry when online or continue as a guest.')
+      }
+      accountId = account?.id || msg.session.id
+      if (!/^[0-9]{17,20}$/.test(accountId)) throw Error('Discord account unavailable. Retry or play as a guest.')
+      postMessage({ account: account || { id: accountId, username: msg.session.username, offline: true } })
+    }
+    let s = await store.open(accountId ? {} : msg.legacy, clock(), accountId)
+    if (!accountId && s.archiveStage === undefined && Number.isInteger(msg.archiveStage) &&
+        msg.archiveStage > 0 && msg.archiveStage <= 4) s.archiveStage = msg.archiveStage
+    if (accountId) {
+      const session = { ...msg.session, id: accountId, token: account?.renewed || msg.session.token }
+      cloud = new CloudSave(store, session, (sync) => postMessage({ sync }))
+      s = await cloud.open(s, clock())
+      if (!cloud.version && !s.rolls && !cloud.offline) {
+        const guest = new Store()
+        try {
+          const local = await guest.open(msg.legacy, clock())
+          if (guest.last && (local.rolls || local.playMs || Object.keys(local.owned).length)) {
+            firstGuest = await guest.export()
+            cloud.hold = true
+            postMessage({ guestRolls: local.rolls })
+          }
+        } catch {
+          postMessage({ guestUnavailable: true })
+        } finally { guest.db?.close() }
+      }
+    }
     reference = Math.max(reference, s.clock)
     ;[game, stock] = create(s)
     game.hidden = msg.hidden
+    if (account?.supporter) game.setSupporterUntil(clock() + account.expiresIn)
     if (stock.initial) await commit({ fresh: true })
+  }
+  if (type === 'guestDecided' && cloud) {
+    firstGuest = null
+    cloud.hold = false
+    void cloud.flush()
+    schedule()
+    return
+  }
+  if (type === 'guestImport' && firstGuest) {
+    msg.type = 'import'
+    msg.value = await firstGuest.text()
+    firstGuest = null
+    return step(msg)
   }
   if (type === 'time') offset = msg.offset
   const now = Math.max(game.s.clock, clock())
@@ -248,10 +295,13 @@ async function step(msg) {
     const { OperatorSession, awardDiscordTitle } = await import('./operator-lab.js')
     operator ??= new OperatorSession()
     const { command, session } = msg.value
-    if (command === 'logout' || command === 'account') game.setSupporterUntil(0)
+    if (command === 'logout') game.setSupporterUntil(0)
     try {
       const account = command === 'logout' ? null : await verifiedDiscord(session)
+      if (account && account.id !== accountId) throw Error('Discord account changed. Reload to switch saves.')
       if (command === 'account') {
+        if (cloud) cloud.session = { ...session, id: accountId, token: account.renewed || session.token }
+        if (!account.supporter) game.setSupporterUntil(0)
         if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
           game.setSupporterUntil(clock() + account.expiresIn)
         // When both unlock together, finish with Creator equipped.
@@ -267,7 +317,7 @@ async function step(msg) {
         reply = { account }
       } else reply = await operator.handle(game, msg.value, account)
     } catch (error) {
-      reply = { error: true, text: error.message }
+      reply = { error: true, status: error.status, text: error.message }
     }
   } else if (msg.id === supporterId && !game.m.supporter) game.note('Sign in with a supporter account.')
   else if (type === 'craft') await craft(msg.id)
@@ -286,6 +336,9 @@ async function step(msg) {
   lastEvent = game.key
   if (!wrote && (important || (game.playing && type !== 'stockQuery') || !store.last))
     await commit({ backup: type === 'backup' })
+  if (cloud && type === 'init' && !firstGuest && !cloud.version) void cloud.flush()
+  if (cloud && (type === 'resetData' || msg.value?.command === 'logout')) await cloud.flush()
+  else if (cloud && ['visibility', 'menu', 'import', 'restore', 'backup', 'sync'].includes(type)) void cloud.flush()
   if (type === 'backup') game.note('Backup saved on this device')
   if (type === 'export') postMessage({ file: await store.export() })
   if (type === 'stockQuery') postMessage({ inventory: await stock.query(msg.value, game.m.supporter), query: msg.id })

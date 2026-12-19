@@ -1,6 +1,8 @@
 import { brews } from './catalog.js'
+import { addXP } from './rewards.js'
 import { grant } from './pass.js'
 
+export const boardXP = 500
 export const DAY = 86_400_000
 export const utcDay = (time) => Math.floor(time / DAY)
 
@@ -38,6 +40,7 @@ families.forEach(([metric, label, goals, unit = 1], family) => {
       family,
       label: text.replace('%', goal),
       goal: goal * unit,
+      xp: 50 + index * 20,
       unit,
       items: { [pool[(family * 3 + index) % pool.length]]: 2 + index },
     })
@@ -128,10 +131,11 @@ export function markQuestRoll(board, r, auto, mods) {
   }
   return completed
 }
-export function claimQuest(state, index) {
+export function claimQuest(state, index, supporter = false) {
   const slot = state.daily.slots[index]
   if (!slot?.reward || slot.claimed) return false
-  grant(state, slot.reward)
+  grant(state, slot.reward, 1, supporter)
+  addXP(state, quests.get(slot.id).xp, supporter)
   slot.claimed = true
   return true
 }
@@ -145,12 +149,12 @@ export function rerollQuest(board, index) {
   board.rerolls--
   return true
 }
-export function reconcileDay(state, day) {
+export function reconcileDay(state, day, supporter = false) {
   const old = state.daily
   if (day <= old.day) return 0
   let grants = 0
   old.slots.forEach((_, i) => {
-    if (claimQuest(state, i)) grants++
+    if (claimQuest(state, i, supporter)) grants++
   })
   state.daily = startDay(day, old.seed, day === old.day + 1 && old.complete ? old.streak : 0, old.best)
   return grants
@@ -194,6 +198,7 @@ export function validDaily(d, time) {
     n(d.best) &&
     d.streak <= d.best &&
     typeof d.complete === 'boolean' &&
+    (d.crateCount === undefined || d.crateCount === 1 || d.crateCount === 2) &&
     n(d.rerolls) &&
     d.rerolls <= 2 &&
     Array.isArray(d.used) &&

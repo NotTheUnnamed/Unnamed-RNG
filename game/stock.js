@@ -11,7 +11,7 @@ const blockOf = (serial) => Math.floor(serial / BLOCK)
 const keyOf = (id, block) => id + '\0' + block
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0
 const order = new Intl.Collator('en')
-const ranked = [...collection].sort((a, b) => b.r.rank - a.r.rank || order.compare(a.name, b.name))
+const ranked = [...collection].sort((a, b) => b.r.rank - a.r.rank || order.compare(a.r.id, b.r.id))
 const named = [...collection].sort((a, b) => order.compare(a.name, b.name))
 const recentFirst = (a, b) =>
   (b.time ?? -1) - (a.time ?? -1) ||
@@ -262,11 +262,33 @@ export class Stock {
     const total = ids.reduce((n, id) => n + (locked ? this.meta.locks[id] : this.state.owned[id]), 0)
     const rows = sort === 'Recent'
       ? await this.recentRows(ids, locked, anchor, back)
-      : await this.groupedRows(ids, locked, anchor, back)
+      : sort === 'Rarity'
+        ? await this.rarityRows(ids, locked, anchor, back)
+        : await this.groupedRows(ids, locked, anchor, back)
     const more = rows.length > PAGE_SIZE
     if (more) rows.pop()
     if (back) rows.reverse()
     return { rows, total, before: back ? more : !!anchor, after: back ? !!anchor : more }
+  }
+  async rarityRows(ids, locked, anchor, back) {
+    // A rarity can roll several names. Merge their streams by time, including
+    // legacy copies migrated out of serial order.
+    const groups = new Map()
+    for (const id of ids) {
+      const rarity = titles.get(id).r
+      if (!groups.has(rarity)) groups.set(rarity, [])
+      groups.get(rarity).push(id)
+    }
+    const ordered = [...groups.keys()]
+    if (back) ordered.reverse()
+    const start = titles.get(anchor?.id)?.r
+    const rows = []
+    for (const rarity of ordered.slice(Math.max(0, ordered.indexOf(start)))) {
+      const copies = await this.recentRows(groups.get(rarity), locked, rarity === start ? anchor : null, back)
+      rows.push(...copies.slice(0, PAGE_SIZE + 1 - rows.length))
+      if (rows.length > PAGE_SIZE) break
+    }
+    return rows
   }
   async groupedRows(ids, locked, anchor, back) {
     if (back) ids.reverse()

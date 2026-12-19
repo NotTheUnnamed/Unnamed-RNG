@@ -1,6 +1,7 @@
 import { titles, brews, art, item } from './catalog.js'
 import { roman, season, date } from './calendar.js'
-import { DAY, quests, questReward } from './quests.js'
+import { amount, payoutItems } from './rewards.js'
+import { DAY, boardXP, quests, questReward } from './quests.js'
 import { bundleLevel, levelOf, passId, reward } from './pass.js'
 import { esc, btn, icon, num, tabs, label, available, payout, progress } from './views.js'
 import { titleType } from './typography.js'
@@ -10,6 +11,7 @@ export function titleNav(current) {
   return (
     '<div class="between titleNav">' +
     tabs(['Storage', 'Collection'], current, 'titleTab') +
+    btn('seen', 'Mark all seen') +
     '<small id="completion" aria-live="off"></small></div>'
   )
 }
@@ -51,6 +53,7 @@ export function copyTiles(rows, state, active) {
       return (
         '<button class="copyTile ' +
         t.r.bucket +
+        (state.discoveries[row.id]?.unseen && state.discoveries[row.id].roll === row.roll ? ' newTitle' : '') +
         (selected ? ' is-current' : '') +
         '" data-do="copyDetail" data-id="' +
         i +
@@ -157,7 +160,7 @@ export function passView(s) {
 }
 export function railCard(s, level) {
   const p = s.pass,
-    award = reward(p.number, level),
+    award = reward(p.number, level, s.supporter, s),
     [id, n] = Object.entries(award.items)[0],
     brew = brews.get(id)
   const state = level <= p.claimed ? 'Claimed' : level <= levelOf(p.xp) ? 'Available' : 'Locked'
@@ -174,7 +177,7 @@ export function railCard(s, level) {
         '</strong></span><b>' +
         (award.exclusive ? 'Seasoned' : award.bundle ? '+ 1 bundle choice' : brew.name) +
         '</b><span class="grade">' +
-        award.grade +
+        (award.milestone ? 'Milestone · 3×' : award.grade) +
         '</span><small>' +
         icon(state === 'Locked' ? 'lock' : state === 'Claimed' ? 'check' : 'gift') +
         ' ' +
@@ -259,7 +262,8 @@ export function questBoard(s, selected, cal) {
     '</div></div><aside class="questDetail"><h3>' +
     esc(entry.label) +
     '</h3><p class="kicker">Reward</p>' +
-    payout(questReward(q, slot)) +
+    payout(payoutItems(questReward(q, slot), s.supporter, s)) +
+    '<div class="rewardXP">+' + num(amount(entry.xp, s.supporter)) + ' Season XP</div>' +
     '<div class="questControls">' +
     btn(
       'questClaim',
@@ -278,7 +282,7 @@ export function questBoard(s, selected, cal) {
     '</div><small class="muted">Every 7 days adds 10% to the reward multiplier.</small>' +
     '</aside><div class="questBonus between"><div>' +
     icon(cal.halloween ? 'ghost' : 'box-open') +
-    '<span><b>Daily bonus · 1 ' + (cal.halloween ? 'Halloween' : 'Potion') + ' Crate</b><small>' +
+    '<span><b>Daily bonus · ' + (q.crateCount || amount(1, s.supporter, s, cal.halloween ? 'halloweenCrates' : 'crates')) + ' ' + (cal.halloween ? 'Halloween' : 'Potion') + ' Crate · +' + num(amount(boardXP, s.supporter)) + ' XP</b><small>' +
     (q.complete
       ? 'Added to your inventory'
       : q.slots.filter((slot) => slot.reward).length + ' of 4 quests complete') +
