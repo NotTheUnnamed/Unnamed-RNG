@@ -5,6 +5,7 @@ import { byEvent } from './calendar.js'
 import { song, beats } from './music.js'
 import { spectacle, specialScene } from './spectacle.js'
 import { creatorScene, supporterScene } from './exclusive-scenes.js'
+import { drawTitleScene, titleChoreography } from './title-scenes.js'
 import { artworkColors } from './art-colors.js'
 import { drawEvent, equinoxScene, fractures, geezerParticles, hasEventScene } from './showpieces.js'
 import { esc } from './views.js'
@@ -33,6 +34,15 @@ const exclusive = {
   creator: { draw: creatorScene, duration: 26000, drop: 35.1, lead: 36 * 60 / 110 },
   supporter: { draw: supporterScene, duration: 18000, drop: beats.Petrichor[1], lead: 32 * 60 / 174 },
 }
+function sceneMode(r) {
+  const odds = r.rank
+  if (r.pass || r.discord || r.descended || odds < 100 || odds >= 1e9) return 'classic'
+  if (odds < 1000) return 'tiny'
+  if (odds < 100000) return 'classic'
+  if (odds < 1e6) return 'advanced'
+  if (odds < 1e7) return 'extreme'
+  return odds < 1e8 ? 'title' : 'title-full'
+}
 export function sceneDuration(odds) {
   // Logarithmic growth through 50 billion. Equinox anchors the curve.
   const scale = Math.log(Math.max(2.5, odds) / 2.5) / Math.log(25000000 / 2.5)
@@ -41,6 +51,7 @@ export function sceneDuration(odds) {
 export function sceneSpec(t, fools = false) {
   const r = t.r,
     k = seed(r.id)
+  const mode = sceneMode(r)
   const show = exclusive[r.id]
   const odds = r.pass ? 1e8 : r.descended ? (r.id === 'unknownBgImg' ? 1e9 : 2e8) : r.rank
   const tier = [100, 1000, 10000, 100000, 1000000, 100000000, 1000000000].reduce(
@@ -48,7 +59,12 @@ export function sceneSpec(t, fools = false) {
     1,
   )
   const geezer = r.id === 'geezerBgGif'
-  const duration = show?.duration ?? (geezer ? 9000 : sceneDuration(odds))
+  let duration = show?.duration ?? (geezer ? 9000 : sceneDuration(odds))
+  if (mode === 'tiny') duration = 920
+  else if (mode === 'advanced') duration += 450
+  else if (mode === 'extreme') duration += 1300
+  else if (mode === 'title') duration = 15300
+  else if (mode === 'title-full') duration = 22300
   const theme = byEvent.get(r.event)
   const motif = motifs[r.id] || {}
   const fallback = palettes[r.id] || [
@@ -57,19 +73,21 @@ export function sceneSpec(t, fools = false) {
     '#fff1c2',
     k % 6,
   ]
-  const [a, b, c] = artworkColors[r.id] ?? fallback
+  const colors = artworkColors[r.id] ?? fallback
+  const titleScene = mode === 'title' || mode === 'title-full' ? titleChoreography(t, colors, seed(t.id || r.id)) : null
+  const [a, b, c] = titleScene?.colors ?? colors
   const family = motif.sequence || ''
   const music = song(r, fools)
-  const intro = fools && !show
-    ? 'legacy-suspence'
-    : r.id === 'unknownBgImg'
-      ? 'unknownCutscene'
-      : motif.cue || music
+  let intro = titleScene || mode === 'tiny' ? music : motif.cue || music
+  if (r.id === 'unknownBgImg') intro = 'unknownCutscene'
+  if (fools && !show && mode !== 'tiny') intro = 'legacy-suspence'
   const [start, accent] = beats[intro] || [0, 0]
   const seconds = duration / 1000
-  const target = show?.lead ?? seconds * (0.33 + tier * 0.027)
-  const entry = Math.max(start, (show?.drop ?? accent) - target)
-  const hit = (show?.drop ?? accent) - entry
+  const lead = mode === 'title-full' ? .52 : mode === 'title' ? .48 : .33 + tier * .027
+  const target = show?.lead ?? seconds * lead
+  const drop = show?.drop ?? (fools ? undefined : titleScene?.accent) ?? accent
+  const entry = Math.max(start, drop - target)
+  const hit = drop - entry
   const reveal = geezer ? 7.2 / 9 : hit >= seconds * 0.3 ? hit / seconds : target / seconds
   const symbol = tier >= 6 ? null
     : tier === 5 ? 'cutscene_star_big'
@@ -78,6 +96,8 @@ export function sceneSpec(t, fools = false) {
   return {
     k,
     tier,
+    mode,
+    titleScene,
     a,
     b,
     c,
@@ -92,6 +112,17 @@ export function sceneSpec(t, fools = false) {
     duration,
     reveal,
   }
+}
+
+function creditMarkup(t, spec) {
+  const { r } = t
+  if (r.pass || r.discord) return '<img alt="' + esc(r.name + ' · ' + r.label) + '" src="' + art(r) + '">'
+  const heading = '<h2 class="aura-type" style="' + titleType(t) + '">' + esc(t.name === r.type ? r.name : t.name) + '</h2>'
+  const label = '<p>' + esc(r.label) + '</p>'
+  if (spec.mode === 'tiny')
+    return '<img alt="" src="' + item(spec.symbol) + '"><div>' + heading + label + '</div>'
+  if (spec.titleScene) return '<img alt="" src="' + art(r) + '">' + heading + label
+  return '<div class="kicker">' + esc(r.name) + '</div>' + heading + label
 }
 
 export class Mixer {
@@ -311,27 +342,23 @@ export class Cinema {
     this.queue.delete(t.id)
     const { r } = t
     const s = (this.spec = sceneSpec(t, this.fools))
-    this.g = size(this.canvas, this.o)
-    const animation = animatedArt(r)
-    this.motionArt.hidden = quiet(this.o) || this.o.safe || r.id === 'geezerBgGif' || animation === art(r)
+    const tiny = s.mode === 'tiny'
+    this.el.dataset.scene = s.mode
+    this.canvas.hidden = tiny
+    if (!tiny) this.g = size(this.canvas, this.o)
+    const animation = tiny || s.titleScene ? null : animatedArt(r)
+    this.motionArt.hidden = !animation || quiet(this.o) || this.o.safe || r.id === 'geezerBgGif' || animation === art(r)
     this.motionArt.style.opacity = 0
     if (!this.motionArt.hidden) this.motionArt.src = animation
-    this.icon = s.symbol ? new Image() : null
+    this.icon = !tiny && s.symbol ? new Image() : null
     if (this.icon) this.icon.src = item(s.symbol)
     this.revealed = false
-    this.text.innerHTML = r.pass || r.discord
-      ? '<img alt="' + esc(r.name + ' · ' + r.label) + '" src="' + art(r) + '">'
-      : '<div class="kicker">' +
-        esc(r.name) +
-        '</div><h2 class="aura-type" style="' + titleType(t) + '">' +
-        esc(t.name === r.type ? r.name : t.name) +
-        '</h2><p>' +
-        esc(r.label) +
-        '</p>'
+    this.text.innerHTML = creditMarkup(t, s)
     this.text.style.opacity = 0
     this.text.hidden = true
     this.el.showModal()
-    this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: quiet(this.o) ? 0 : 380, easing: 'linear' })
+    if (!tiny)
+      this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: quiet(this.o) ? 0 : 380, easing: 'linear' })
     this.onPlayback?.(true)
     this.mixer.busy = true
     this.mixer.ambient()
@@ -340,7 +367,7 @@ export class Cinema {
     this.text.dataset.theme = r.discord ? r.id : r.event || r.bucket
     this.text.style.setProperty('--scene-color', s.a)
     this.start = performance.now()
-    this.duration = quiet(this.o) ? 1650 : s.duration
+    this.duration = quiet(this.o) ? Math.min(1650, s.duration) : s.duration
     this.timer = setTimeout(() => this.finish(), this.duration)
     this.last = -1000
     this.frame(this.start)
@@ -390,12 +417,33 @@ export class Cinema {
         this.songChannel = this.mixer.play('reveal', s.music)
       }
     }
+    if (s.mode === 'tiny') {
+      this.text.hidden = false
+      this.text.style.opacity = calm ? 1 : ease(p * 8) * fade
+      this.text.style.transform = calm ? 'none' : 'translateY(' + (1 - ease(p * 8)) * 4 + 'px)'
+      this.text.style.textShadow = ''
+      return
+    }
     const g = this.g,
       w = this.canvas.width,
       h = this.canvas.height,
       u = Math.min(w, h)
     g.clearRect(0, 0, w, h)
     this.text.hidden = reveal === 0
+    if (s.titleScene) {
+      const channel = this.mixer.channels.scene
+      const playing = channel.dataset.name === s.cue && !channel.paused && channel.readyState >= 2
+      const audioTime = channel.currentTime - s.entry
+      const time = playing && Math.abs(audioTime - seconds) < 1 ? Math.max(0, audioTime) : seconds
+      const impact = s.reveal * s.duration / 1000
+      const show = calm ? 1 : ease((time - impact) * (s.mode === 'title-full' ? 1.28 : 1.95))
+      this.text.hidden = !calm && time < impact
+      this.text.style.opacity = show * fade
+      this.text.style.transform = calm ? 'none' : 'scale(' + (.94 + .06 * show) + ')'
+      this.text.style.textShadow = ''
+      drawTitleScene(g, w, h, calm ? impact + .85 : time, impact, fade, s, o, calm)
+      return
+    }
     if (t.r.discord) {
       const channel = this.mixer.channels.scene
       const playing = channel.dataset.name === s.music && !channel.paused && channel.readyState >= 2

@@ -9,6 +9,7 @@ Roll for titles, collect potions and work toward Seasoned. Guests save locally i
 ## Controls
 
 - **R** rolls from any game section. **A** opens Auto Roll or toggles it throughout the game, including during cutscenes. Rolls wait until the cutscene ends. Unlock Auto Roll at 1,000 rolls with one Lucky Potion and one Speed Potion.
+- Cutscenes start at 1 in 100 by default. They range from a brief reveal for 1 in 100 to 999 rolls to title-specific sequences for 1 in 10 million to 999,999,999 rolls. Change your minimum odds in **Settings → Cutscenes**.
 - **H** hides or restores the roll interface. The restore button appears as the cursor comes within 333 pixels of it. **Esc** closes a dialog, skips a reveal or returns to the previous screen. Click or tap outside a dialog to dismiss it.
 - Hold **Shift** in **Potions → Inventory** to change **Use** to **Use all** for each potion stack.
 - Claim pass level 500 to choose one original bundle per season in **Potions → Legacy bundles**. Unused choices carry over. Halloween Frights is available during Halloween.

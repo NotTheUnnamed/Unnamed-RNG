@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto'
 import discord from '../backend/api/discord.js'
 import { verifiedDiscord } from '../game/discord.js'
 import { blank, decode, encode, validate } from '../game/save.js'
-import { Engine } from '../game/engine.js'
+import { Engine, triggersScene } from '../game/engine.js'
 import { nextLaunch } from '../game/calendar.js'
 import { Stock } from '../game/stock.js'
 import { acquisitionTime } from '../game/workspaces.js'
 import { OperatorLab } from '../game/operator-lab.js'
 import { awardDiscordTitle, awardRoleRewards } from '../game/role-rewards.js'
-import { art, creator, playable, supporter, supporterId } from '../game/catalog.js'
+import { art, creator, groups, playable, supporter, supporterId } from '../game/catalog.js'
 import { song } from '../game/music.js'
 
 const start = Date.UTC(2026, 11, 17, 12)
@@ -220,7 +220,7 @@ test('the status endpoint uses verified Discord IDs independently of display nam
   }
   t.after(() => { process.env = env })
   const ids = ['848614538873405480', '1001560164635258900', '855777460163444817',
-    '1248988886605103222', '478866862537441291', '1069010374206169088']
+    '1248988886605103222', '478866862537441291', '1069010374206169088', '1208538859403485254']
   const owner = '611204110955446301'
   const startTime = Date.now()
   const clock = t.mock.method(Date, 'now', () => startTime)
@@ -289,4 +289,36 @@ test('cutscene symbols change at the odds boundaries, including gated titles', a
     assert.equal(scene.cue, group.music)
     assert.ok(scene.entry > 0)
   }
+})
+
+test('cutscene tiers use compact, standard, escalating and title-specific reveals by effective odds', async () => {
+  globalThis.matchMedia = () => ({ matches: false })
+  const { sceneSpec, sceneDuration } = await import('../game/cinema.js')
+  const { defaults } = await import('../game/preferences.js')
+  const cases = [
+    [99, 'classic'], [100, 'tiny'], [999, 'tiny'],
+    [1000, 'classic'], [9999, 'classic'], [10000, 'classic'], [99999, 'classic'],
+    [100000, 'advanced'], [999999, 'advanced'], [1000000, 'extreme'], [9999999, 'extreme'],
+    [10000000, 'title'], [99999999, 'title'], [100000000, 'title-full'], [999999999, 'title-full'],
+    [1000000000, 'classic'], [50000000000, 'classic'],
+  ]
+  for (const [rank, expected] of cases) {
+    const spec = sceneSpec({ r: { rank, id: 'sample' } })
+    assert.equal(spec.mode, expected)
+    if (expected === 'classic') assert.equal(spec.duration, sceneDuration(rank))
+    if (expected === 'tiny') assert.ok(spec.duration < 1000)
+    assert.ok(spec.reveal > 0 && spec.reveal < 1)
+  }
+  assert.equal(triggersScene({ rank: 100 }, true, defaults), true)
+  assert.equal(triggersScene({ rank: 100 }, true, { ...defaults, threshold: 1000 }), false)
+  for (const id of ['equinoxBgImg', 'aboBgImg', 'blindBgImg', 'glitchedBgImg', 'mintllieBgImg', 'worldendBgImg', 'zeefirBgImg', 'gregBgImg']) {
+    const group = groups.get(id)
+    const specs = group.entries.map((entry) => sceneSpec(entry))
+    assert.ok(specs.every((spec) => spec.titleScene && spec.cue === spec.music))
+    assert.equal(new Set(specs.map((spec) => spec.titleScene.variant)).size, group.entries.length)
+  }
+  assert.equal(sceneSpec(groups.get('glitchedBgImg').entries[0]).mode, 'title-full')
+  assert.equal(sceneSpec(groups.get('aboBgImg').entries[0]).mode, 'title')
+  for (const id of ['seasoned', 'creator', 'supporter', 'destitBgImg', 'unknownBgImg', 'geezerBgGif', 'polarrBgImg'])
+    assert.equal(sceneSpec(groups.get(id).entries[0]).mode, 'classic')
 })

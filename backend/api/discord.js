@@ -8,6 +8,7 @@ const supporterIds = new Set([
   '1248988886605103222', // Mythic
   '478866862537441291', // Blodhest
   '1069010374206169088',
+  '1208538859403485254',
 ])
 const sessionLifetime = 30 * 86_400_000
 const csrfCookie = '__Host-rng-discord'

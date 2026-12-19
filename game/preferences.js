@@ -28,7 +28,7 @@ export const settings = {
   },
   Cutscenes: {
     cinema: ['Play cutscenes', true],
-    threshold: ['Minimum odds of 1 in', 0, 50000000000, 1, 1000],
+    threshold: ['Minimum odds of 1 in', 0, 50000000000, 1, 100],
     onlyNew: ['Only for new discoveries', false],
   },
   Events: { decorations: ['Seasonal themes and decorations', true] },
