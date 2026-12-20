@@ -1,4 +1,5 @@
 import { brews, supporterId } from './catalog.js'
+import { byEvent, eventLuckTenths } from './calendar.js'
 import { luckTiers, speedTiers } from './content.js'
 import { tier } from './engine.js'
 import { esc, icon, num, shortTime } from './views.js'
@@ -14,7 +15,7 @@ more.className = 'moreBuffs'
 let expanded = false,
   hovered,
   current,
-  effects,
+  effects = {},
   lastKey
 const pause = document.createElement('button')
 pause.className = 'dockPause'
@@ -55,12 +56,17 @@ function describe(button) {
   const id = button.dataset.id
   const p = brews.get(id)
   const b = effects[id]
+  const event = byEvent.get(id)
   if (!b) return hide()
   hovered = button
   button.setAttribute('aria-describedby', tip.id)
-  tip.className = id === supporterId ? 'supporter' : id === 'collector' ? 'collector' : p.type
+  tip.className = event ? 'eventBuff' : id === supporterId ? 'supporter' : id === 'collector' ? 'collector' : p.type
+  tip.style.setProperty('--event-color', event?.color ?? '')
   tip.hidden = false
-  if (id === 'collector' || id === supporterId) {
+  if (event) {
+    tip.innerHTML = `<b>${esc(b.name)}</b><strong>${b.bonus}</strong><small>${current.paused ? 'Paused · ' : ''}
+      <span data-until="${b.end}">${shortTime(b.end - current.clock)}</span> remaining</small>`
+  } else if (b.bonus) {
     tip.innerHTML = `<b>${esc(b.name)}</b><strong>${b.bonus}</strong>
       <small>${current.paused ? 'Paused · ' : ''}${b.detail}</small>`
   } else tip.innerHTML = `<b>${p.name}</b><strong>+${num(p.effectPercent)}% ${p.type === 'luck' ? 'Luck' : 'Roll speed'}</strong>
@@ -75,9 +81,15 @@ function describe(button) {
 }
 function makeCard(id) {
   const p = brews.get(id)
+  const event = byEvent.get(id)
   const card = document.createElement('button')
   card.dataset.id = id
-  if (id === supporterId) {
+  if (event) {
+    card.dataset.do = 'calendar'
+    card.className = 'buffIcon eventBuff'
+    card.style.setProperty('--event-color', event.color)
+    card.innerHTML = icon(event.icon) + '<small></small>'
+  } else if (id === supporterId) {
     card.dataset.do = 'title'
     card.className = 'buffIcon supporter'
     card.innerHTML = '<b aria-hidden="true">S</b><small></small>'
@@ -109,7 +121,7 @@ function layout(animate) {
     const card = cards.get(id) || makeCard(id)
     const buff = effects[id]
     if (id === 'collector') card.dataset.achievement = buff.name
-    if (id === 'collector' || id === supporterId) {
+    if (buff.bonus) {
       card.setAttribute('aria-label', buff.name + ' · ' + buff.bonus + (current.paused ? ' · Paused' : ''))
     }
     card.lastChild.textContent = current.paused ? 'Ⅱ' : buff.uses ? '×' + num(buff.uses) : ''
@@ -177,13 +189,14 @@ more.onclick = () => {
 }
 window.addEventListener('resize', position)
 dock.addEventListener('scroll', position)
-export function showBuffs(s, visible, supporter) {
+export function showBuffs(s, visible, supporter, events) {
   current = s
   dock.hidden = !visible
   if (!visible) hide()
   const best = luckTiers.find((t) => s.achievements.includes(t.name))
   const speed = tier(s, speedTiers)
-  const key = s.paused + ':' + supporter + ':' + best?.name + ':' + speed + JSON.stringify(s.effects)
+  const eventKey = events.map((event) => event.id + ':' + event.end).join('|')
+  const key = s.paused + ':' + supporter + ':' + best?.name + ':' + speed + ':' + eventKey + JSON.stringify(s.effects)
   if (key === lastKey) return
   lastKey = key
   effects = s.effects
@@ -192,5 +205,9 @@ export function showBuffs(s, visible, supporter) {
     effects = { collector: { name: best.name, bonus, detail: 'Permanent achievement bonus' }, ...effects }
   }
   if (supporter) effects = { [supporterId]: supporterBuff, ...effects }
+  if (events.length) {
+    const eventBuffs = events.map(({ id, name, end }) => [id, { name, end, bonus: eventLuckTenths / 10 + '× final luck' }])
+    effects = { ...Object.fromEntries(eventBuffs), ...effects }
+  }
   refresh()
 }

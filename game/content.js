@@ -195,7 +195,11 @@ export const achievements = [
   {"name":"Event Expert","minDistinctEventBuckets":5},
   {"name":"Seasonal Archivist","minEventTitleCount":10},
   {"name":"All the Seasons!","minEventTitleCount":20},
-  {"name":"I LOVE SEASONS!!!","minEventTitleCount":50}
+  {"name":"I LOVE SEASONS!!!","minEventTitleCount":50},
+  {"name":"Seasonal Curator","minEventTitleCount":100},
+  {"name":"Festival Curator","minEventTitleCount":200},
+  {"name":"Seasonal Historian","minEventTitleCount":500},
+  {"name":"Event Grandmaster","minEventTitleCount":1000}
 ]
 
 export const collectors = [

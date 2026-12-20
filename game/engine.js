@@ -1,12 +1,13 @@
 import { titles, groups, brews, packs, buckets } from './catalog.js'
 import { luckTiers, speedTiers, achievements, collectors, goodbye, spawns } from './content.js'
-import { calendar, seasonAt } from './calendar.js'
+import { calendar, eventLuckTenths, seasonAt } from './calendar.js'
 import { grant, claim, transition, pendingChoice, bundleLevel } from './pass.js'
 import { compile, sample, integer } from './rng.js'
 import { validSetting, presets } from './preferences.js'
 import {
   DAY,
   boardXP,
+  dailyCrates,
   utcDay,
   markQuest,
   markQuestRoll,
@@ -28,7 +29,7 @@ const single = new Map(
   achievements.map((a) => [a.rarityBucket || a.requiredRarityClass || a.requiredEventBucket, a.name]),
 )
 export const tier = (s, defs) => defs.find((x) => s.achievements.includes(x.name))?.value || 0
-export function modifiers(s, adminLuck = 0, supporter = false) {
+export function modifiers(s, adminLuck = 0, supporter = false, eventCount = calendar(s.clock).active.length) {
   const m = { luck: 0, speed: 0, potionLuck: 0, descendent: false, supporter }
   if (!s.paused) {
     m.luck = tier(s, luckTiers) + adminLuck
@@ -40,11 +41,13 @@ export function modifiers(s, adminLuck = 0, supporter = false) {
       if (id === 'descendentPotion') m.descendent = true
     }
   }
-  // Include base luck in the final 13/10 multiplier. Keep tenths of a percent
-  // until the last division so a +33% collector bonus yields exactly 1.729×.
-  const tenths = (100 + m.luck) * (supporter && !s.paused ? 13 : 10)
-  m.luck = (tenths - 1000) / 10
-  m.multiplier = tenths / 1000
+  const events = s.paused ? 0 : eventCount
+  const supporterLuck = supporter && !s.paused
+  // Apply final luck multipliers to base luck and additive boosts at integer precision.
+  m.luckScale = 10 ** (events + Number(supporterLuck))
+  const scaledLuck = (100 + m.luck) * eventLuckTenths ** events * (supporterLuck ? 13 : 1)
+  m.luck = (scaledLuck - 100 * m.luckScale) / m.luckScale
+  m.multiplier = scaledLuck / (100 * m.luckScale)
   m.delay = Math.max(100, Math.round(500 / (1 + m.speed / 100)))
   return m
 }
@@ -157,10 +160,10 @@ export class Engine {
     this.refresh()
   }
   refresh() {
-    const m = modifiers(this.s, this.adminLuck, this.s.clock < this.supporterUntil)
+    const m = modifiers(this.s, this.adminLuck, this.s.clock < this.supporterUntil, this.calendar.active.length)
     if (!this.table || this.m.luck !== m.luck || this.key !== this.calendar.key) {
       this.key = this.calendar.key
-      this.table = compile(m.luck, this.key)
+      this.table = compile(m.luck, this.key, m.luckScale)
     }
     this.m = m
     // A suspended tab can have rolls due on both sides of session expiry.
@@ -210,11 +213,11 @@ export class Engine {
     // Online time can finish yesterday's board while crossing midnight.
     const halloween = calendar(this.s.daily.day * DAY).halloween
     const key = halloween ? 'halloweenCrates' : 'crates'
-    const count = earned(this.s, key, 1, this.m.supporter)
+    const count = earned(this.s, key, dailyCrates, this.m.supporter)
     this.s.daily.crateCount = count
     const xp = addXP(this.s, boardXP, this.m.supporter)
     this.s[key] = Math.min(Number.MAX_SAFE_INTEGER, this.s[key] + count)
-    this.note('Daily quests complete · +' + xp + ' XP · +' + count + ' ' + (halloween ? 'Halloween' : 'Potion') + ' Crate')
+    this.note('Daily quests complete · +' + xp + ' XP · +' + count + ' ' + (halloween ? 'Halloween' : 'Potion') + ' Crates')
   }
   expire(id) {
     delete this.s.effects[id]

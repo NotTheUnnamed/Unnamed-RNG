@@ -1,4 +1,4 @@
-import { cratePool, earned, payoutItems } from './rewards.js'
+import { amount, cratePool, earned, payoutItems } from './rewards.js'
 import { seasoned } from './catalog.js'
 import { seasonAt, roman } from './calendar.js'
 
@@ -8,6 +8,7 @@ export const pendingChoice = (s) =>
   Object.keys(s.bundleChoices).find((number) => s.bundleChoices[number] === null)
 export const newPass = (number) => ({ number, xp: 0, claimed: 0, curve: 2 })
 const overflowCost = 58300
+const crateInterval = 25
 export function xpFor(level) {
   const n = Math.min(200, level)
   return 300 * n + 145 * n * (n - 1) + (level - n) * overflowCost
@@ -60,6 +61,7 @@ export function reward(number, level, supporter = false, state) {
     level,
     grade: drop.grade,
     items: payoutItems(items, supporter, state),
+    crates: level % crateInterval === 0 ? amount(1, supporter, state, 'crates') : 0,
     milestone,
     exclusive: level === 200,
     bundle: level === bundleLevel,
@@ -87,6 +89,8 @@ export function claim(s, through = levelOf(s.pass.xp), supporter = false) {
   for (let i = start; i <= Math.min(through, start + 99); i++) {
     grant(s, reward(p.number, i).items, 1 + Math.floor((through - i) / 100), supporter)
   }
+  const crates = Math.floor(through / crateInterval) - Math.floor(p.claimed / crateInterval)
+  if (crates) s.crates = Math.min(Number.MAX_SAFE_INTEGER, s.crates + earned(s, 'crates', 1, supporter, crates))
   // This extra reward is per season, outside the repeating overflow cycle.
   if (p.claimed < bundleLevel && through >= bundleLevel) s.bundleChoices[p.number] ??= null
   p.claimed = through

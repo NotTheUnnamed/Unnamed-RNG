@@ -1,9 +1,9 @@
 import { titles, brews, art, item } from './catalog.js'
 import { roman, season, date } from './calendar.js'
 import { amount, payoutItems } from './rewards.js'
-import { DAY, boardXP, quests, questReward } from './quests.js'
+import { DAY, boardXP, dailyCrates, quests, questReward } from './quests.js'
 import { bundleLevel, levelOf, passId, reward } from './pass.js'
-import { esc, btn, icon, num, tabs, label, available, payout, progress } from './views.js'
+import { esc, btn, icon, num, tabs, label, available, payout, progress, crateLabel } from './views.js'
 import { titleType } from './typography.js'
 
 export const copyPrefs = { search: '', scope: 'All', locked: false, sort: 'Rarity' }
@@ -174,7 +174,10 @@ export function railCard(s, level) {
         (award.exclusive ? 'art/seasoned.webp' : item(brew.image)) +
         '" alt=""><strong>' +
         (award.exclusive ? '' : '×' + n) +
-        '</strong></span><b>' +
+        '</strong>' +
+        (award.crates ? '<span class="rail-crates" aria-label="' + crateLabel(award.crates) + '">' +
+          icon('box-open') + ' ×' + award.crates + '</span>' : '') +
+        '</span><b>' +
         (award.exclusive ? 'Seasoned' : award.bundle ? '+ 1 bundle choice' : brew.name) +
         '</b><span class="grade">' +
         (award.milestone ? 'Milestone · 3×' : award.grade) +
@@ -203,6 +206,7 @@ export function questBoard(s, selected, cal) {
     end = (q.day + 1) * DAY,
     slot = q.slots[selected],
     entry = quests.get(slot.id)
+  const crates = q.complete ? q.crateCount ?? 1 : amount(dailyCrates, s.supporter)
   const boost = 1.1 ** Math.floor((q.streak + (q.complete ? 0 : 1)) / 7)
   const claimed = q.slots.filter((slot) => slot.claimed).length
   return (
@@ -282,7 +286,7 @@ export function questBoard(s, selected, cal) {
     '</div><small class="muted">Every 7 days adds 10% to the reward multiplier.</small>' +
     '</aside><div class="questBonus between"><div>' +
     icon(cal.halloween ? 'ghost' : 'box-open') +
-    '<span><b>Daily bonus · ' + (q.crateCount || amount(1, s.supporter, s, cal.halloween ? 'halloweenCrates' : 'crates')) + ' ' + (cal.halloween ? 'Halloween' : 'Potion') + ' Crate · +' + num(amount(boardXP, s.supporter)) + ' XP</b><small>' +
+    '<span><b>Daily bonus · ' + crateLabel(crates, cal.halloween ? 'Halloween' : 'Potion') + ' · +' + num(amount(boardXP, s.supporter)) + ' XP</b><small>' +
     (q.complete
       ? 'Added to your inventory'
       : q.slots.filter((slot) => slot.reward).length + ' of 4 quests complete') +

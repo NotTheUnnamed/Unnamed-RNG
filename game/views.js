@@ -12,7 +12,7 @@ import {
   buckets,
 } from './catalog.js'
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
-import { amount, payoutItems, badges, gradeOf, prizes, badgeTotals, badgeProgress } from './rewards.js'
+import { amount, payoutItems, badges, gradeOf, prizes, badgeTotals, badgeProgress, crateTypes } from './rewards.js'
 import { ingredients, tier } from './engine.js'
 import { byEvent, date, remaining, roman, countdown } from './calendar.js'
 import { bundleLevel, levelOf, xpFor, reward, pendingChoice } from './pass.js'
@@ -27,6 +27,7 @@ export const esc = (v) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 export const num = (n) => n.toLocaleString('en-US')
+export const crateLabel = (quantity, type = 'Potion') => num(quantity) + ' ' + crateTypes[type].name + (quantity === 1 ? '' : 's')
 export const icon = (k) => '<i class="fa-solid fa-' + k + '" aria-hidden="true"></i>'
 export const btn = (action, text, id = '', cls = '', disabled = false) =>
   '<button data-do="' +
@@ -421,6 +422,7 @@ export function passDetails(s, level) {
     ' reward</div>' +
     (a.milestone ? '<p class="rewardXP">Milestone · Includes a triple potion stack</p>' : '') +
     payout(a.items) +
+    (a.crates ? '<p>' + icon('box-open') + ' ' + crateLabel(a.crates) + '</p>' : '') +
     btn(
       'claim',
       claimed

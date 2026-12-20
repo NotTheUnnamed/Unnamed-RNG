@@ -43,7 +43,9 @@ test('pass varies within a decade, has triple milestones and pays the preview on
   }
   s.pass.xp = xpFor(511)
   assert.equal(claim(s), 511)
+  assert.equal(s.crates, 20)
   assert.equal(claim(s), 0)
+  assert.equal(s.crates, 20)
   assert.deepEqual(s.potions, expected)
   validate(s)
 })
@@ -58,12 +60,76 @@ test('supporter stacks, single rewards, board bonus, quest claims and auto-claim
   for (const slot of q.slots) e.quest(quests.get(slot.id).metric, quests.get(slot.id).goal)
   assert.equal(q.complete, true)
   assert.equal(s.pass.xp, boardXP * 1.3)
-  assert.equal(s.crates, 1)
+  assert.equal(s.crates, 26)
   const xp = q.slots.reduce((sum, slot) => sum + amount(quests.get(slot.id).xp, true), s.pass.xp)
   for (let i = 0; i < 2; i++) e.action({ type: 'questClaim', id: 0, value: q.day })
   assert.equal(reconcileDay(s, q.day + 1, true), 3)
   assert.equal(s.pass.xp, xp)
-  assert.equal(s.crates, 1)
+  assert.equal(s.crates, 26)
+})
+
+test('season pass crates follow the claim cursor and daily completions respect Halloween', () => {
+  const s = blank(start)
+  s.pass.xp = xpFor(125)
+  s.pass.claimed = 50
+  assert.equal(reward(s.pass.number, 25).crates, 1)
+  assert.equal(reward(s.pass.number, 26).crates, 0)
+  assert.equal(claim(s, 75, true), 25)
+  assert.equal(claim(s, 125, true), 50)
+  assert.equal(s.crates, 3)
+  assert.equal(s.bonus.crates, 9)
+  for (const [time, key] of [[start, 'crates'], [Date.UTC(2027, 9, 31), 'halloweenCrates']]) {
+    const save = blank(time)
+    const game = new Engine(save)
+    for (const slot of save.daily.slots) game.quest(quests.get(slot.id).metric, quests.get(slot.id).goal)
+    assert.equal(save[key], 20)
+    assert.equal(save.daily.crateCount, 20)
+    validate(save)
+    save.daily.crateCount = 1
+    validate(save)
+  }
+})
+
+test('event luck stacks with Supporter luck, pauses and expires at event boundaries', () => {
+  const before = Date.UTC(2027, 3, 1) - 1
+  const s = blank(before)
+  const game = new Engine(s)
+  assert.equal(game.m.multiplier, 1.2)
+  game.unlock('Achievement God')
+  game.setSupporterUntil(Date.UTC(2027, 3, 3))
+  game.advance(before + 1)
+  assert.equal(game.m.multiplier, 2.48976)
+  const first = game.table.cuts[0]
+  const numerator = BigInt(first.first) * first.den + first.rem
+  assert.equal(numerator * BigInt(first.r.odds * 100000), (248976n * first.den) << 32n)
+  assert.ok(game.table.specials.every((gate) => gate.hit === 248976))
+  game.action({ type: 'pause' })
+  assert.equal(game.m.multiplier, 1)
+  game.action({ type: 'pause' })
+  game.advance(Date.UTC(2027, 3, 2))
+  assert.equal(game.m.multiplier, 2.0748)
+})
+
+test('new event achievements credit existing inventory and unlock at each exact milestone', () => {
+  const s = blank(start)
+  const event = groups.get('seasoned') // A non-event title does not contribute.
+  const christmas = [...groups.values()].find((r) => r.event === 'christmas')
+  const id = christmas.entries[0].id
+  s.owned[id] = 99
+  const game = new Engine(s)
+  game.inventory(event, 1000)
+  const milestones = [[100, 'Seasonal Curator'], [200, 'Festival Curator'],
+    [500, 'Seasonal Historian'], [1000, 'Event Grandmaster']]
+  for (const [count, name] of milestones) {
+    game.inventory(christmas, count - 1 - game.eventCount)
+    assert.equal(s.achievements.includes(name), false)
+    game.inventory(christmas, 1)
+    assert.equal(s.achievements.includes(name), true)
+  }
+  s.owned[id] = 1000
+  s.achievements = []
+  new Engine(s)
+  assert.ok(milestones.every(([, name]) => s.achievements.includes(name)))
 })
 
 test('achievement and pass claims use supporter rewards, with no duplicate XP', () => {

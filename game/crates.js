@@ -1,6 +1,7 @@
 import { crateTypes, drawCrate, grades, maxCrates, amount } from './rewards.js'
 import { btn, esc, icon, num, tabs } from './views.js'
 import { brews, item } from './catalog.js'
+import { dailyCrates } from './quests.js'
 
 function card(drop, odds = false, equal = false) {
   const p = brews.get(drop.id)
@@ -18,7 +19,7 @@ export function crateInfo(s, cal, type) {
   const info = halloween
     ? 'Earn and open these during Halloween. Unopened crates carry over to next Halloween.'
     : dev ? 'Each potion has the same chance. Dev Crates are granted by admins.'
-      : 'Complete all four daily quests to earn one crate. During Halloween you earn Halloween Crates instead.'
+      : 'Earn ' + dailyCrates + ' crates for completing the daily board and a crate every 25 Season Pass levels. During Halloween the daily board awards Halloween Crates.'
   const choices = ['Potion']
   if (cal.halloween || s.halloweenCrates || halloween) choices.push('Halloween')
   if (s.devCrates || dev) choices.push('Dev')

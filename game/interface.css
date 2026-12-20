@@ -326,6 +326,18 @@ input[type='range']::-moz-range-thumb {
   color: var(--stat);
   font-size: 1.22rem;
 }
+.eventBuff {
+  --stat: var(--event-color);
+}
+#buffDock button.eventBuff {
+  color: var(--stat);
+  font-size: 1.16rem;
+  background: radial-gradient(ellipse at bottom, color-mix(in srgb, var(--stat) 28%, #151c30), #0b1226);
+}
+#buffDock button.eventBuff:is(:hover, :focus-visible) {
+  border-color: var(--stat);
+  background: color-mix(in srgb, var(--stat) 24%, #18243d);
+}
 #buffDock button:is(:hover, :focus-visible) {
   background: #334d77;
   border-color: var(--frost);
@@ -373,6 +385,7 @@ input[type='range']::-moz-range-thumb {
 }
 #buffDock.paused img,
 #buffDock.paused .collector i,
+#buffDock.paused .eventBuff i,
 #buffDock.paused .supporter b {
   filter: grayscale(0.86);
   opacity: 0.62;
@@ -848,6 +861,16 @@ input[type='range']::-moz-range-thumb {
   font-size: 0.82rem;
   color: var(--grade);
   text-shadow: 0 1px 3px #000;
+}
+.rail-icon .rail-crates {
+  position: absolute;
+  top: 0.18rem;
+  left: 0.18rem;
+  padding: 0.12rem 0.25rem;
+  border-radius: 0.3rem;
+  background: #090f20ed;
+  color: var(--amber);
+  font-size: 0.66rem;
 }
 .rail-button .grade {
   letter-spacing: 0.08em;

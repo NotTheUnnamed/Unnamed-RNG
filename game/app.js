@@ -640,7 +640,7 @@ function render() {
   }
   const mark = $('[data-do=seen]')
   if (mark) mark.hidden = !unseen
-  showBuffs(s, tab !== 'menu', m.supporter)
+  showBuffs(s, tab !== 'menu', m.supporter, cal.active)
   if (tab === 'menu') {
     set('#playLabel', s.rolls ? 'Continue' : 'Play')
     set('#seasonLabel', 'Season ' + roman(n))

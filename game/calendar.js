@@ -1,5 +1,6 @@
 export const VERSION = '2.0.0'
 export const EPOCH = Date.UTC(2026, 11, 16)
+export const eventLuckTenths = 12
 const DAY = 86400000
 export const events = [
   [
@@ -66,7 +67,7 @@ export const events = [
     5,
     'ghost',
     '#ffaf6b',
-    'Finish all four daily quests for a Halloween Crate with a chance at Bloody and Pumpkin potions.',
+    'Finish all four daily quests for Halloween Crates with a chance at Bloody and Pumpkin potions.',
   ],
   [
     'christmas',

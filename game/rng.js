@@ -46,12 +46,11 @@ function below(first, cut, next, digits) {
   }
   return w < digit
 }
-export function compile(bonus = 0, eventKey = '') {
+export function compile(bonus = 0, eventKey = '', scale = Number.isInteger(bonus) ? 1 : 10) {
   const active = eventKey.split('|'),
     cuts = []
   // Fractional bonuses need the same integer scale on both sides of each
   // probability, including the separate gated draws.
-  const scale = Number.isInteger(bonus) ? 1 : 10
   const hits = (r) => Math.round(chance(r, bonus) * scale)
   const outcomes = (r) => Math.round(r.odds * 100) * scale
   let num = 1n,

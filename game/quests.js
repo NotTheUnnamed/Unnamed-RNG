@@ -1,8 +1,9 @@
 import { brews } from './catalog.js'
-import { addXP } from './rewards.js'
+import { addXP, amount } from './rewards.js'
 import { grant } from './pass.js'
 
 export const boardXP = 500
+export const dailyCrates = 20
 export const DAY = 86_400_000
 export const utcDay = (time) => Math.floor(time / DAY)
 
@@ -198,7 +199,7 @@ export function validDaily(d, time) {
     n(d.best) &&
     d.streak <= d.best &&
     typeof d.complete === 'boolean' &&
-    (d.crateCount === undefined || d.crateCount === 1 || d.crateCount === 2) &&
+    (d.crateCount === undefined || [1, 2, dailyCrates, amount(dailyCrates, true)].includes(d.crateCount)) &&
     n(d.rerolls) &&
     d.rerolls <= 2 &&
     Array.isArray(d.used) &&
