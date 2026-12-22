@@ -1,11 +1,24 @@
 import { amount, cratePool, earned, payoutItems } from './rewards.js'
 import { seasoned } from './catalog.js'
-import { seasonAt, roman } from './calendar.js'
+import { calendar, seasonAt, roman } from './calendar.js'
 
 export const passId = seasoned.entries[0].id
 export const bundleLevel = 500
 export const pendingChoice = (s) =>
   Object.keys(s.bundleChoices).find((number) => s.bundleChoices[number] === null)
+export const descendedBundle = 'potionTransactionDescended'
+export function bundleLock(pack, s, cal) {
+  if (pack.event && !cal.active.some((event) => event.id === pack.event))
+    return pack.event === 'winter' ? 'Winter only' : 'Halloween only'
+  if (pack.id === descendedBundle) {
+    // Older saves recorded only the season that earned the choice.
+    let last = s.lastDescendedSeason || 0
+    for (const [season, id] of Object.entries(s.bundleChoices))
+      if (id === pack.id) last = Math.max(last, Number(season))
+    if (last && s.pass.number < last + 10) return 'Available in Season ' + roman(last + 10)
+  }
+  return ''
+}
 export const newPass = (number) => ({ number, xp: 0, claimed: 0, curve: 2 })
 const overflowCost = 58300
 const crateInterval = 25
@@ -90,7 +103,10 @@ export function claim(s, through = levelOf(s.pass.xp), supporter = false) {
     grant(s, reward(p.number, i).items, 1 + Math.floor((through - i) / 100), supporter)
   }
   const crates = Math.floor(through / crateInterval) - Math.floor(p.claimed / crateInterval)
-  if (crates) s.crates = Math.min(Number.MAX_SAFE_INTEGER, s.crates + earned(s, 'crates', 1, supporter, crates))
+  if (crates) {
+    const key = calendar(s.clock).halloween ? 'halloweenCrates' : 'crates'
+    s[key] = Math.min(Number.MAX_SAFE_INTEGER, s[key] + earned(s, 'crates', 1, supporter, crates))
+  }
   // This extra reward is per season, outside the repeating overflow cycle.
   if (p.claimed < bundleLevel && through >= bundleLevel) s.bundleChoices[p.number] ??= null
   p.claimed = through

@@ -129,6 +129,7 @@ async function loadProgress(msg, now) {
   // Restoring a backup must neither reopen spent choices nor lose pending ones.
   for (const [season, pick] of Object.entries(current.bundleChoices))
     restored.bundleChoices[season] ??= pick
+  restored.lastDescendedSeason = Math.max(restored.lastDescendedSeason || 0, current.lastDescendedSeason || 0)
   restored.goodbye ||= current.goodbye
   restored.claimedBadges = [...new Set([...restored.claimedBadges, ...current.claimedBadges])]
   const restoredRewards = restored.roleRewards?.accountId === accountId ? restored.roleRewards : undefined

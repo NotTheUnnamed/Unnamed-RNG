@@ -281,6 +281,7 @@ export class OperatorLab {
         const crate = Object.values(crateTypes).find((c) => canonical(c.name) === target) ||
           (target === 'normal crate' ? crateTypes.Potion : null)
         if (crate) {
+          if (crate.seasonal && !this.game.calendar.halloween) throw Error('Halloween Crates are only awarded during Halloween.')
           s[crate.key] = Math.min(Number.MAX_SAFE_INTEGER, (s[crate.key] || 0) + n)
           return crate.name + ' ×' + n.toLocaleString()
         }

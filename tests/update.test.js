@@ -134,16 +134,22 @@ test('role gifts credit exact quantities once, including for previously unlocked
   assert.equal(s.crates, 3)
   assert.deepEqual(awardRoleRewards(game, account), { newTitles: [creator.entries[0]], awarded: true })
   assert.equal(s.crates, 23)
-  assert.equal(s.halloweenCrates, 10)
+  assert.equal(s.halloweenCrates, 0)
   assert.deepEqual(s.roleRewards.receipts, {
     'supporter:title': null,
-    'supporter:crates-1': { role: 'Supporter', items: [[20, 'Potion Crate'], [10, 'Halloween Crate']] },
+    'supporter:potion-1': { role: 'Supporter', items: [[20, 'Potion Crate']] },
     'owner:title': { role: 'Creator', items: [[1, 'Creator title']] },
   })
   const loaded = await decode(await encode(s), start)
   assert.deepEqual(awardRoleRewards(makeGame(loaded), account), { newTitles: [], awarded: false })
   assert.equal(loaded.crates, 23)
-  assert.equal(loaded.halloweenCrates, 10)
+  assert.equal(loaded.halloweenCrates, 0)
+  const october = makeGame(blank(Date.UTC(2027, 9, 31)))
+  october.s.roleRewards = loaded.roleRewards
+  awardRoleRewards(october, account)
+  awardRoleRewards(october, account)
+  assert.equal(october.s.halloweenCrates, 10)
+  assert.equal(october.s.crates, 0)
 })
 
 test('Supporter multiplies base and stacked luck last, without changing speed or potion tracking', () => {

@@ -83,6 +83,10 @@ test('season pass crates follow the claim cursor and daily completions respect H
     const game = new Engine(save)
     for (const slot of save.daily.slots) game.quest(quests.get(slot.id).metric, quests.get(slot.id).goal)
     assert.equal(save[key], 20)
+    save.pass.xp = xpFor(75)
+    claim(save)
+    assert.equal(save[key], 23)
+    assert.equal(save.crates + save.halloweenCrates, 23)
     assert.equal(save.daily.crateCount, 20)
     validate(save)
     save.daily.crateCount = 1
@@ -151,20 +155,21 @@ test('achievement and pass claims use supporter rewards, with no duplicate XP', 
   validate(s)
 })
 
-test('crate batches reject invalid counts, enforce season locks and deposit every drop once', () => {
+test('crate batches reject invalid counts, open saved Halloween crates year-round and deposit every drop once', () => {
   const s = blank(start)
   const e = new Engine(s)
   s.crates = s.halloweenCrates = 5
   for (const value of [0, -1, 1.2, 6, '5']) assert.equal(e.action({ type: 'openCrate', value }), undefined)
-  assert.equal(e.action({ type: 'openCrate', id: 'Halloween', value: 5 }), undefined)
+  const seasonal = e.action({ type: 'openCrate', id: 'Halloween', value: 5 })
+  assert.equal(seasonal.length, 5)
   assert.equal(s.crates, 5)
   e.setSupporterUntil(start + DAY)
   const drops = e.action({ type: 'openCrate', value: 5 })
   assert.equal(drops.length, 5)
   assert.equal(s.crates, 0)
-  assert.equal(s.halloweenCrates, 5)
+  assert.equal(s.halloweenCrates, 0)
   const expected = {}
-  for (const { id, quantity } of drops) expected[id] = (expected[id] || 0) + quantity
+  for (const { id, quantity } of [...seasonal, ...drops]) expected[id] = (expected[id] || 0) + quantity
   assert.deepEqual(s.potions, expected)
   assert.equal(e.action({ type: 'openCrate' }), undefined)
   validate(s)
@@ -208,4 +213,44 @@ test('inventory rarity puts Discord titles and gates ahead of ungated titles', a
   } }
   const { rows } = await stock.query({ sort: 'Rarity' }, true)
   assert.deepEqual(rows.map((row) => row.id), ids)
+})
+
+test('event odds and labels scale together', () => {
+  assert.equal(groups.get('pumpkinBgImg').odds, 109890)
+  assert.equal(groups.get('pumpkinBgImg').label, '1 in 109,890')
+  assert.equal(groups.get('heartBgImg').odds, 220000)
+  assert.equal(groups.get('contBgImg').odds, 999)
+})
+
+test('saved choices wait for their event and Descended uses the redemption season', () => {
+  for (const [name, date] of [['WinterFest', Date.UTC(2028, 0, 15)], ['HalloweenFrights', Date.UTC(2027, 9, 31)]]) {
+    const id = 'potionTransaction' + name
+    const s = blank(start)
+    s.pass.xp = xpFor(500)
+    claim(s)
+    const action = { type: 'bundle', id, value: '1' }
+    new Engine(s).action(action)
+    assert.equal(s.bundleChoices[1], null)
+    const later = blank(date)
+    later.bundleChoices = s.bundleChoices
+    new Engine(later).action(action)
+    assert.equal(later.bundleChoices[1], id)
+    validate(later)
+  }
+  const id = 'potionTransactionDescended'
+  const s = blank(Date.UTC(2028, 0, 15))
+  s.bundleChoices = { 1: null, 2: null }
+  const game = new Engine(s)
+  game.action({ type: 'bundle', id, value: '1' })
+  assert.equal(s.potions.descendentPotion, 500)
+  game.action({ type: 'bundle', id, value: '2' })
+  assert.equal(s.bundleChoices[2], null)
+  validate(s)
+  for (const delta of [9, 10]) {
+    const later = blank(Date.UTC(2028, delta * 2, 15))
+    later.bundleChoices = { ...s.bundleChoices }
+    later.lastDescendedSeason = s.lastDescendedSeason
+    new Engine(later).action({ type: 'bundle', id, value: '2' })
+    assert.equal(later.bundleChoices[2], delta === 10 ? id : null)
+  }
 })

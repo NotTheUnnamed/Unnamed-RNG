@@ -5,7 +5,10 @@ import { crateTypes } from './rewards.js'
 const roles = [
   {
     flag: 'supporter', name: 'Supporter', title: supporter,
-    gifts: [{ id: 'crates-1', items: { [crateTypes.Potion.key]: 20, [crateTypes.Halloween.key]: 10 } }],
+    gifts: [
+      { id: 'potion-1', items: { [crateTypes.Potion.key]: 20 } },
+      { id: 'halloween-1', halloween: true, items: { [crateTypes.Halloween.key]: 10 } },
+    ],
   },
   { flag: 'owner', name: 'Creator', title: creator, gifts: [] },
 ]
@@ -48,6 +51,9 @@ export function awardRoleRewards(game, account) {
       }
     }
     for (const gift of gifts) {
+      // The original combined gift already included both batches.
+      if (Object.hasOwn(receipts, 'supporter:crates-1')) continue
+      if (gift.halloween && !game.calendar.halloween) continue
       const id = flag + ':' + gift.id
       if (Object.hasOwn(receipts, id)) continue
       const items = []

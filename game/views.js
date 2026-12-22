@@ -15,7 +15,7 @@ import { achievements, collectors, luckTiers, speedTiers, potions, bundles } fro
 import { amount, payoutItems, badges, gradeOf, prizes, badgeTotals, badgeProgress, crateTypes } from './rewards.js'
 import { ingredients, tier } from './engine.js'
 import { byEvent, date, remaining, roman, countdown } from './calendar.js'
-import { bundleLevel, levelOf, xpFor, reward, pendingChoice } from './pass.js'
+import { bundleLevel, levelOf, xpFor, reward, pendingChoice, bundleLock } from './pass.js'
 import { settings, presets } from './preferences.js'
 import { titleType } from './typography.js'
 
@@ -304,7 +304,8 @@ export function payout(items) {
   )
 }
 export function bundleOffer(p, s, cal) {
-  if (p.event === 'halloween' && !cal.halloween) return 'Halloween only'
+  const lock = bundleLock(p, s, cal)
+  if (lock) return lock
   if (pendingChoice(s)) return 'Choose this bundle'
   return s.bundleChoices[s.pass.number] ? 'Chosen this season' : 'Claim pass level ' + bundleLevel
 }
@@ -396,7 +397,7 @@ export function potionInfo(s, id, craft) {
         '</div>')
   )
 }
-export function passDetails(s, level) {
+export function passDetails(s, level, cal) {
   const a = reward(s.pass.number, level, s.supporter, s),
     earned = level <= levelOf(s.pass.xp),
     claimed = level <= s.pass.claimed
@@ -422,7 +423,7 @@ export function passDetails(s, level) {
     ' reward</div>' +
     (a.milestone ? '<p class="rewardXP">Milestone · Includes a triple potion stack</p>' : '') +
     payout(a.items) +
-    (a.crates ? '<p>' + icon('box-open') + ' ' + crateLabel(a.crates) + '</p>' : '') +
+    (a.crates ? '<p>' + icon('box-open') + ' ' + crateLabel(a.crates, cal.halloween ? 'Halloween' : 'Potion') + '</p>' : '') +
     btn(
       'claim',
       claimed

@@ -97,8 +97,8 @@ function lookup(row) {
   if (r?.pass || r?.discord) return
   return r
     ? r.entries.find((t) => t.name === title) ||
-        (r.type === title || r.entries.length === 1 ? r.entries[0] : undefined)
-    : names.get(title) || collection.find((t) => !t.r.pass && !t.r.discord && t.r.type === title)
+        (r.type === title || (r.originalType && r.originalType === title) || r.entries.length === 1 ? r.entries[0] : undefined)
+    : names.get(title) || collection.find((t) => !t.r.pass && !t.r.discord && (t.r.type === title || (t.r.originalType && t.r.originalType === title)))
 }
 export function migrate(data, now) {
   if (!record(data)) throw Error('Invalid save file')
@@ -315,6 +315,7 @@ export function validate(s) {
       s.history.length <= 80 &&
       s.history.every((h) => titles.has(h?.id) && nat(h.roll) && Number.isFinite(h.luck) && (h.xp === undefined || nat(h.xp))),
   )
+  if (s.lastDescendedSeason !== undefined) requireValid(nat(s.lastDescendedSeason) && s.lastDescendedSeason <= p.number)
   if (s.bundleChoices === undefined) {
     s.bundleChoices = {}
     for (const a of s.archive) if (a.level >= bundleLevel) s.bundleChoices[a.number] = null

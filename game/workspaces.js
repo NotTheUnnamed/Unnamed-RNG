@@ -158,7 +158,7 @@ export function passView(s) {
     '</div></div></div></section>'
   )
 }
-export function railCard(s, level) {
+export function railCard(s, level, cal) {
   const p = s.pass,
     award = reward(p.number, level, s.supporter, s),
     [id, n] = Object.entries(award.items)[0],
@@ -175,8 +175,8 @@ export function railCard(s, level) {
         '" alt=""><strong>' +
         (award.exclusive ? '' : '×' + n) +
         '</strong>' +
-        (award.crates ? '<span class="rail-crates" aria-label="' + crateLabel(award.crates) + '">' +
-          icon('box-open') + ' ×' + award.crates + '</span>' : '') +
+        (award.crates ? '<span class="rail-crates" aria-label="' + crateLabel(award.crates, cal.halloween ? 'Halloween' : 'Potion') + '">' +
+          icon(cal.halloween ? 'ghost' : 'box-open') + ' ×' + award.crates + '</span>' : '') +
         '</span><b>' +
         (award.exclusive ? 'Seasoned' : award.bundle ? '+ 1 bundle choice' : brew.name) +
         '</b><span class="grade">' +

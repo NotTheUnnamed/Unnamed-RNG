@@ -15,18 +15,17 @@ export function crateInfo(s, cal, type) {
   const dev = type === 'Dev'
   const { key, pool } = crateTypes[type]
   const count = s[key]
-  const locked = halloween && !cal.halloween
   const info = halloween
-    ? 'Earn and open these during Halloween. Unopened crates carry over to next Halloween.'
+    ? 'Earn these during Halloween and open them any time.'
     : dev ? 'Each potion has the same chance. Dev Crates are granted by admins.'
-      : 'Earn ' + dailyCrates + ' crates for completing the daily board and a crate every 25 Season Pass levels. During Halloween the daily board awards Halloween Crates.'
+      : 'Earn ' + dailyCrates + ' crates for completing the daily board and a crate every 25 Season Pass levels. During Halloween the daily board and Season Pass award Halloween Crates.'
   const choices = ['Potion']
   if (cal.halloween || s.halloweenCrates || halloween) choices.push('Halloween')
   if (s.devCrates || dev) choices.push('Dev')
   return `${choices.length > 1 ? tabs(choices, type, 'crate') : ''}
     <div class="crateHeader"><span>${icon(halloween ? 'ghost' : 'box-open')}</span>
     <div><h3>${num(count)} owned</h3><small>${info}</small></div></div>
-    <div class="openChoices">${locked || !count ? btn('openCrate', locked ? 'Opens during Halloween' : 'Open one', type, 'gold', true)
+    <div class="openChoices">${!count ? btn('openCrate', 'Open one', type, 'gold', true)
       : Array.from({ length: Math.min(count, maxCrates) }, (_, i) => openButton(type, i + 1)).join('')}</div>
     <div class="separator">Drop chances</div>
     <div class="oddsList">${[...pool]

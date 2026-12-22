@@ -5,7 +5,7 @@ import { calendar, versionText, remaining, countdown, roman, nextLaunch } from '
 import { triggersScene } from './engine.js'
 import { legacyKeys } from './save.js'
 import { archiveProgressKey } from './archive.js'
-import { xpFor, levelOf, passId, bundleLevel, pendingChoice } from './pass.js'
+import { xpFor, levelOf, passId, bundleLevel, pendingChoice, bundleLock } from './pass.js'
 import { WindowList, RewardRail } from './virtual.js'
 import * as boards from './workspaces.js'
 import { Sky, Cinema, Mixer } from './cinema.js'
@@ -403,7 +403,7 @@ function clocks() {
     cal = calendar(t)
     apply()
     if (dialogKey === 'calendar') openCalendar()
-    if (tab === 'titles') refreshList()
+    if (['titles', 'potions', 'pass'].includes(tab)) refreshList()
   }
   for (const node of document.querySelectorAll('[data-version]')) {
     const text = versionText(t, cal)
@@ -499,7 +499,7 @@ function go(next) {
       if (tab !== 'pass') $('.scroll').scrollTop = positions[tab] || 0
     }
     if (tab === 'pass') {
-      view = new RewardRail($('.rail-scroll'), (level) => boards.railCard(s, level))
+      view = new RewardRail($('.rail-scroll'), (level) => boards.railCard(s, level, cal))
       refreshList(true)
     }
     if (showingStock()) {
@@ -836,7 +836,7 @@ function receive({ data }) {
   if (now() >= cal.next) {
     cal = calendar(now())
     if (dialogKey === 'calendar') openCalendar()
-    if (tab === 'titles') refreshList()
+    if (['titles', 'potions', 'pass'].includes(tab)) refreshList()
   }
   if (!old || !loader.hidden) return apply()
   if (seasonChanged || replacedSave) {
@@ -1250,7 +1250,7 @@ document.addEventListener('click', (e) => {
     case 'pack': {
       const p = packs.get(id),
         season = pendingChoice(s),
-        locked = p.event === 'halloween' && !cal.halloween
+        locked = !!bundleLock(p, s, cal)
       open(
         'bundle',
         p.name,
@@ -1291,7 +1291,7 @@ document.addEventListener('click', (e) => {
       open('archive', 'Season archive', v.seasonHistory(s))
       break
     case 'preview':
-      open('preview', 'Level ' + num(Number(id)), v.passDetails(s, Number(id)))
+      open('preview', 'Level ' + num(Number(id)), v.passDetails(s, Number(id), cal))
       break
     case 'claim':
     case 'claimAll':

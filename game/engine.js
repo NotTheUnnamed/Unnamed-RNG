@@ -1,7 +1,7 @@
 import { titles, groups, brews, packs, buckets } from './catalog.js'
 import { luckTiers, speedTiers, achievements, collectors, goodbye, spawns } from './content.js'
 import { calendar, eventLuckTenths, seasonAt } from './calendar.js'
-import { grant, claim, transition, pendingChoice, bundleLevel } from './pass.js'
+import { grant, claim, transition, pendingChoice, bundleLevel, bundleLock, descendedBundle } from './pass.js'
 import { compile, sample, integer } from './rng.js'
 import { validSetting, presets } from './preferences.js'
 import {
@@ -346,8 +346,7 @@ export class Engine {
       case 'openCrate': {
         const type = id || 'Potion'
         if (!Object.hasOwn(crateTypes, type)) break
-        const { key, pool, seasonal } = crateTypes[type]
-        if (seasonal && !this.calendar.halloween) break
+        const { key, pool } = crateTypes[type]
         const count = value ?? 1
         if (!Number.isInteger(count) || count < 1 || count > maxCrates || s[key] < count) break
         s[key] -= count
@@ -397,12 +396,14 @@ export class Engine {
       case 'bundle': {
         const pack = packs.get(id)
         if (!pack || !value || value !== pendingChoice(s)) break
-        if (pack.event === 'halloween' && !this.calendar.halloween) {
-          this.note('This bundle is available during Halloween. Your choice is saved.')
+        const lock = bundleLock(pack, s, this.calendar)
+        if (lock) {
+          this.note(lock + '. Your choice is saved.')
           break
         }
         grant(s, pack.items, 1, supporter)
         s.bundleChoices[value] = id
+        if (id === descendedBundle) s.lastDescendedSeason = s.pass.number
         this.note(pack.name + ' claimed')
         break
       }

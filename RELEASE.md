@@ -53,7 +53,7 @@ The baseline was v1.5 in `0388a53`. The published merge `596fe11` had the same t
 | Easter | Mar 25 – Apr 20 | `2e255c7^` supplied Easter Egg at 13,333, Easter Bunny at 133,333 and six titles. |
 | April Fools | Apr 1 | `78a5773` supplied the version prank and swapped audio. No separate exclusive table was found. Easter remains active. |
 | Summer | Jun 20 – Aug 20 | `7899970^` supplied Wave at 2,555, Scorching at 7,923, Beach at 12,555 and Tidal Wave at 25,500. Fourteen titles return. |
-| Halloween | Oct 20 – Nov 5 | `0834957^` supplied the six 2025 groups and twelve titles. Pumpkin returns at 999 from older artwork and references in `b33133d`. |
+| Halloween | Oct 20 – Nov 5 | `0834957^` supplied the six 2025 groups and twelve titles. Pumpkin returns at 109,890 from older artwork and references in `b33133d`. |
 | Christmas | Dec 20 – 27 | The surviving 2024 cards supplied ten names and odds. The original Christmas event code predates the available history. |
 
 The Christmas cards read Crimson Stocking (777), Holiday Cheer (950), Reindeer dash (5,555), Gingerbread Harmony (8,888), Silent Night (9,999), Frosted Garland (101,000), Candy Cane Symphony (120,000), Santa Claus (125,000), Jolly Bells (150,000) and North Star (200,000). One old control used a plural form of Crimson Stocking. The original cards provided no secondary variant lists for these groups or Pumpkin. Each uses the printed name as its single entry. Their original variant distributions and any undocumented special rules cannot be verified.

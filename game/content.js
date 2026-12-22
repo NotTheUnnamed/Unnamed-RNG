@@ -25,10 +25,10 @@ export const potions = [
 
 export const bundles = [
   {"id":"potionTransactionStarter","name":"Supporter Starter Bundle","description":"Jump-start your potion reserves with a massive infusion of core brews.","image":"supportBundleBanner","items":{"luckyPotion":1000,"basicPotion":500,"decentPotion":300}},
-  {"id":"potionTransactionDescended","name":"Descended Power Bundle","description":"Secure a stockpile of top-tier luck brews for your next session.","image":"descendedBundleBanner","items":{"descendentPotion":500,"luckyPotion":2000,"speedPotion":2000,"fortunePotion3":100}},
+  {"id":"potionTransactionDescended","name":"Descended Power Bundle","description":"Choose this bundle once every 10 seasons.","image":"descendedBundleBanner","items":{"descendentPotion":500,"luckyPotion":2000,"speedPotion":2000,"fortunePotion3":100}},
   {"id":"potionTransactionHalloweenFrights","name":"Halloween Frights Bundle","description":"Choose Bloody and Pumpkin potions during the Halloween event.","event":"halloween","image":"halloweenBundleBanner","items":{"bloodyPotion":50,"pumpkinPotion":30}},
   {"id":"potionTransactionHasty","name":"Hasty Bundle","description":"Begin your quick rolling spree with titles to explore!","image":"hastyBundleBanner","items":{"speedPotion":1000,"hasteSpoid1":800,"hasteSpoid2":600,"hastePotion1":400,"hastePotion2":200}},
-  {"id":"potionTransactionWinterFest","name":"Winter Fest Potion Bundle","description":"Celebrate the chill with a mix of powerful brews for your next adventure.","image":"winterFestBundle","items":{"boundlessPotion":5,"hellishPotion":3,"masteryElixir":30}}
+  {"id":"potionTransactionWinterFest","name":"Winter Fest Potion Bundle","description":"Celebrate the chill with a mix of powerful brews for your next adventure.","event":"winter","image":"winterFestBundle","items":{"boundlessPotion":5,"hellishPotion":3,"masteryElixir":30}}
 ]
 
 export const aliases = {

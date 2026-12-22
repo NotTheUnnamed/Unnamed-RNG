@@ -219,3 +219,11 @@ export const rarities = [
   {"id":"destitBgImg","type":"Descended Title [1 in ƐƐƐ]","odds":null,"bucket":"theDescended","titles":["Descended Title [1 in ƐƐƐ]"],"image":"destit","music":"destit","descended":true},
   {"id":"unknownBgImg","type":"UnKnOwN [1 in ᔦᔦᔦ]","odds":null,"bucket":"theDescended","titles":["UnKnOwN [1 in ᔦᔦᔦ]"],"image":"unknown","music":"unknown","descended":true}
 ]
+
+// Keep original labels for v1 imports, including retired event groups.
+for (const rarity of rarities) {
+  if (!rarity.bucket.startsWith('event')) continue
+  rarity.originalType = rarity.type
+  rarity.odds *= 110
+  rarity.type = rarity.type.split(' [')[0] + ' [1 in ' + rarity.odds.toLocaleString('en-US') + ']'
+}
