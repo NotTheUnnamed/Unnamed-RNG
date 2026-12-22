@@ -21,6 +21,7 @@ import { titleType } from './typography.js'
 import { crateTypes, prizes, payoutItems } from './rewards.js'
 import { accountInUse, acceptDiscordReturn, discordSession, discordLogin, discordLogout, rememberSession, discordEndpoint } from './discord.js'
 import { latestPublishedAt } from './deployment.js'
+import { fetchJoinInRewards } from './role-rewards.js'
 
 const sky = new Sky($('#dust')),
   audio = new Mixer(),
@@ -50,6 +51,8 @@ let uiTimer,
   tipIndex = 0,
   stageMode = 'equipment'
 let discordAccount, guestRolls, syncStatus, exitSave
+let monthlyBusy = false
+let recentSupporterRewards = [], activityCheckedAt = -Infinity
 let afterRevealNotice
 let restorePointer
 const shownRoleRewards = new Set()
@@ -399,6 +402,10 @@ function apply(results = []) {
 function clocks() {
   clearTimeout(uiTimer)
   const t = now()
+  if (tab === 'supporter') {
+    updateSupporterPage(t)
+    if (!document.hidden) refreshSupporterActivity()
+  }
   if (t >= cal.next || (t < cal.focus.start && cal.focus.active)) {
     cal = calendar(t)
     apply()
@@ -437,6 +444,7 @@ function clocks() {
       imminent || cal.focus.at - t < 86400000 ||
       dialog.open ||
       tab === 'pass' ||
+      tab === 'supporter' ||
       (s && Object.keys(s.effects).length)
         ? 1000
         : 60000
@@ -448,6 +456,7 @@ function openCalendar() {
   open('calendar', 'Annual events', v.eventView(cal, s || { discoveries: {} }, now()))
 }
 function go(next) {
+  if (next === 'supporter' && !s.supporter) return
   view?.destroy()
   if (view && $('.scroll')) positions[tab] = $('.scroll').scrollTop
   clearTimeout(copyTimer)
@@ -481,6 +490,7 @@ function go(next) {
       quests: boards.questsView,
       stats: v.statView,
       settings: v.settingsView,
+      supporter: v.supporterView,
     }[tab](s)
     if ($('#badgeSearch'))
       $('#badgeSearch').oninput = (e) => {
@@ -618,6 +628,22 @@ function renderQuests() {
       .find((b) => b.dataset.do === focus && b.dataset.id === id)
       ?.focus({ preventScroll: true })
 }
+function updateSupporterPage(time = now()) {
+  html('#supporter-claim', v.supporterClaim(s, time, monthlyBusy))
+  html('#supporter-activity', v.supporterActivity(s, discordAccount?.id, time, recentSupporterRewards))
+}
+async function refreshSupporterActivity() {
+  const stamp = performance.now()
+  if (stamp - activityCheckedAt < 60_000) return
+  activityCheckedAt = stamp
+  try {
+    const { rewards } = await fetchJoinInRewards()
+    recentSupporterRewards = rewards
+    if (tab === 'supporter') updateSupporterPage()
+  } catch {
+    // Retain the last list so its visible expiration times can still advance.
+  }
+}
 function render() {
   if (revealing()) return
   const level = levelOf(s.pass.xp),
@@ -641,6 +667,7 @@ function render() {
   const mark = $('[data-do=seen]')
   if (mark) mark.hidden = !unseen
   showBuffs(s, tab !== 'menu', m.supporter, cal.active)
+  if (tab === 'supporter') updateSupporterPage()
   if (tab === 'menu') {
     set('#playLabel', s.rolls ? 'Continue' : 'Play')
     set('#seasonLabel', 'Season ' + roman(n))
@@ -819,6 +846,7 @@ function receive({ data }) {
   const old = s
   s = data.state
   s.supporter = data.modifiers.supporter
+  $('#nav [data-id="supporter"]').hidden = !s.supporter
   s.account = !!discordAccount
   s.sync = syncMessages[syncStatus] || 'Sync pending'
   lastClock = s.clock
@@ -839,6 +867,7 @@ function receive({ data }) {
     if (['titles', 'potions', 'pass'].includes(tab)) refreshList()
   }
   if (!old || !loader.hidden) return apply()
+  if (tab === 'supporter' && !s.supporter) go(playing ? 'roll' : 'menu')
   if (seasonChanged || replacedSave) {
     if (dialog.open) dialog.close()
     if (terminal) terminal.archive.stage = s.archiveStage || 0
@@ -1051,6 +1080,9 @@ document.addEventListener('click', (e) => {
       send('menu')
       cinema.clear()
       go('menu')
+      break
+    case 'supporterMonthly':
+      claimSupporterMonth()
       break
     case 'creator':
       open('creator', 'The Unnamed', profile(s.settings))
@@ -1571,6 +1603,17 @@ async function refreshSession() {
     discordProfileExpiry = setTimeout(refreshSession, 60000)
   }
 }
+async function claimSupporterMonth() {
+  if (!s.supporter || tab !== 'supporter' || monthlyBusy) return
+  monthlyBusy = true
+  updateSupporterPage()
+  const result = await operator('supporterMonthly')
+  monthlyBusy = false
+  if (result.account) showDiscordAccount(result.account)
+  else if (result.status === 401) receive({ data: { expired: true } })
+  else toast(result.text)
+  if (tab === 'supporter') updateSupporterPage()
+}
 window.addEventListener('online', () => {
   if (discordAccount && s) {
     refreshSession()
@@ -1644,7 +1687,7 @@ async function toggleTerminal() {
   terminal?.open()
 }
 async function start() {
-  $('#nav').innerHTML = v.nav
+  $('#nav').innerHTML = v.nav + v.supporterNav
   $('[data-do=full]').hidden = !document.fullscreenEnabled
   clocks()
   const showTip = () => set('#tip', s?.settings.tips === false ? '' : tips[tipIndex++ % tips.length])

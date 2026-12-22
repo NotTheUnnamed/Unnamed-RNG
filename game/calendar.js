@@ -1,5 +1,7 @@
 export const VERSION = '2.0.0'
-export const EPOCH = Date.UTC(2026, 11, 16)
+export const rolloverHour = 17
+export const rolloverOffset = rolloverHour * 3_600_000
+export const EPOCH = Date.UTC(2026, 11, 16, rolloverHour)
 export const eventLuckTenths = 12
 const DAY = 86400000
 export const events = [
@@ -97,9 +99,9 @@ export function calendar(now) {
   const year = new Date(now).getUTCFullYear()
   const all = events
     .map((e) => {
-      const y = year + (now >= Date.UTC(year, e.lastM - 1, e.lastD + 1) ? 1 : 0)
-      const start = Date.UTC(y, e.m - 1, e.d),
-        end = Date.UTC(y, e.lastM - 1, e.lastD + 1)
+      const y = year + (now >= Date.UTC(year, e.lastM - 1, e.lastD + 1, rolloverHour) ? 1 : 0)
+      const start = Date.UTC(y, e.m - 1, e.d, rolloverHour),
+        end = Date.UTC(y, e.lastM - 1, e.lastD + 1, rolloverHour)
       return { ...e, start, end, active: start <= now, at: start <= now ? end : start }
     })
     .sort((a, b) => a.at - b.at)

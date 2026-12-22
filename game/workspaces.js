@@ -207,6 +207,7 @@ export function questBoard(s, selected, cal) {
     slot = q.slots[selected],
     entry = quests.get(slot.id)
   const crates = q.complete ? q.crateCount ?? 1 : amount(dailyCrates, s.supporter)
+  const halloween = q.halloweenCrate ?? cal.halloween
   const boost = 1.1 ** Math.floor((q.streak + (q.complete ? 0 : 1)) / 7)
   const claimed = q.slots.filter((slot) => slot.claimed).length
   return (
@@ -285,8 +286,8 @@ export function questBoard(s, selected, cal) {
     ) +
     '</div><small class="muted">Every 7 days adds 10% to the reward multiplier.</small>' +
     '</aside><div class="questBonus between"><div>' +
-    icon(cal.halloween ? 'ghost' : 'box-open') +
-    '<span><b>Daily bonus · ' + crateLabel(crates, cal.halloween ? 'Halloween' : 'Potion') + ' · +' + num(amount(boardXP, s.supporter)) + ' XP</b><small>' +
+    icon(halloween ? 'ghost' : 'box-open') +
+    '<span><b>Daily bonus · ' + crateLabel(crates, halloween ? 'Halloween' : 'Potion') + ' · +' + num(amount(boardXP, s.supporter)) + ' XP</b><small>' +
     (q.complete
       ? 'Added to your inventory'
       : q.slots.filter((slot) => slot.reward).length + ' of 4 quests complete') +

@@ -182,13 +182,13 @@ export class Engine {
     const questTime = this.playing && (!this.hidden || this.running)
     if (this.playing) s.playMs += elapsed
     if (t >= this.dayEnd) {
-      if (questTime) this.quest('online', Math.max(0, this.dayEnd - s.clock))
+      if (questTime) this.quest('online', Math.max(0, this.dayEnd - s.clock), this.dayEnd - 1)
       const day = utcDay(t)
       const rewards = reconcileDay(s, day, this.m.supporter)
       if (rewards) this.note('Daily quest rewards collected')
       this.dayEnd = (day + 1) * DAY
-      if (questTime) this.quest('online', t - day * DAY)
-    } else if (questTime) this.quest('online', elapsed)
+      if (questTime) this.quest('online', t - day * DAY, t)
+    } else if (questTime) this.quest('online', elapsed, t)
     s.clock = t
     if (t >= this.end) {
       transition(s, t, this.m.supporter)
@@ -206,15 +206,15 @@ export class Engine {
     this.badges()
     this.collect()
   }
-  quest(metric, amount) {
-    if (amount && markQuest(this.s.daily, metric, amount)) this.completeDay()
+  quest(metric, amount, at) {
+    if (amount && markQuest(this.s.daily, metric, amount)) this.completeDay(at)
   }
-  completeDay() {
-    // Online time can finish yesterday's board while crossing midnight.
-    const halloween = calendar(this.s.daily.day * DAY).halloween
+  completeDay(at = this.s.clock) {
+    const halloween = calendar(at).halloween
     const key = halloween ? 'halloweenCrates' : 'crates'
     const count = earned(this.s, key, dailyCrates, this.m.supporter)
     this.s.daily.crateCount = count
+    this.s.daily.halloweenCrate = halloween
     const xp = addXP(this.s, boardXP, this.m.supporter)
     this.s[key] = Math.min(Number.MAX_SAFE_INTEGER, this.s[key] + count)
     this.note('Daily quests complete · +' + xp + ' XP · +' + count + ' ' + (halloween ? 'Halloween' : 'Potion') + ' Crates')

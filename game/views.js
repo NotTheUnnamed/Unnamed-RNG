@@ -14,10 +14,11 @@ import {
 import { achievements, collectors, luckTiers, speedTiers, potions, bundles } from './content.js'
 import { amount, payoutItems, badges, gradeOf, prizes, badgeTotals, badgeProgress, crateTypes } from './rewards.js'
 import { ingredients, tier } from './engine.js'
-import { byEvent, date, remaining, roman, countdown } from './calendar.js'
+import { byEvent, date, remaining, roman, countdown, rolloverHour } from './calendar.js'
 import { bundleLevel, levelOf, xpFor, reward, pendingChoice, bundleLock } from './pass.js'
 import { settings, presets } from './preferences.js'
 import { titleType } from './typography.js'
+import { joinInActivity, joinInReceipt, monthlyBundle, monthlyClaimed, rewardMonth } from './role-rewards.js'
 
 export const $ = (sel) => document.querySelector(sel)
 export const esc = (v) =>
@@ -67,6 +68,83 @@ export const pages = [
   ['settings', 'gear', 'Settings'],
 ]
 export const nav = pages.map(([k, i, v]) => btn('tab', icon(i) + '<span>' + v + '</span>', k)).join('')
+export const supporterNav = '<button data-do="tab" data-id="supporter" aria-label="Supporter" hidden>' +
+  icon('gem') + '<span>Supporter</span><span class="supporter-nav-short">Perks</span></button>'
+
+const supporterMonth = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const supporterDate = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+})
+
+export function supporterClaim(s, time, busy) {
+  const claimed = monthlyClaimed(s, time)
+  return '<span>' + supporterMonth.format(rewardMonth(time)) + '</span>' +
+    btn('supporterMonthly', icon(claimed ? 'check' : 'gift') +
+      (claimed ? ' Claimed this month' : busy ? ' Checking…' : ' Claim monthly bundle'), '', 'gold', claimed || busy)
+}
+
+export function supporterActivity(s, accountId, time, rewards) {
+  const month = rewardMonth(time)
+  const nextMonth = Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1, rolloverHour)
+  const activity = (name, status, detail, active) =>
+    '<li><div><strong>' + esc(name) + '</strong>' + detail +
+    '</div><span class="supporter-status' + (active ? ' active' : '') + '">' + status + '</span></li>'
+  const deadline = (label, at) => '<small>' + label + ' ' + supporterDate.format(at) + ' UTC</small>'
+  const claimed = monthlyClaimed(s, time)
+  const rows = [activity(monthlyBundle.name, claimed ? 'Claimed' : 'Available', deadline('Resets', nextMonth), !claimed)]
+  for (const gift of joinInActivity(time, rewards)) {
+    const received = Object.hasOwn(s.roleRewards?.receipts ?? {}, joinInReceipt(gift.id))
+    const active = time < gift.endsAt
+    const eligible = !gift.accounts || gift.accounts.has(accountId)
+    const status = received ? 'Received' : active ? eligible ? 'Active' : 'Limited eligibility' : 'Ended'
+    const items = Object.entries(gift.items).map(([id, quantity]) => {
+      const name = brews.get(id)?.name || Object.values(crateTypes).find((crate) => crate.key === id).name
+      return num(quantity) + ' × ' + esc(name)
+    }).join(' · ')
+    const end = active ? '<small>Ends in <span data-until="' + gift.endsAt + '"></span></small>' : deadline('Ended', gift.endsAt)
+    rows.push(activity(gift.name, status, end + '<small>' + items + '</small>', active && eligible && !received))
+  }
+  return rows.join('')
+}
+
+export function supporterView() {
+  return `
+    <div class="supporter-page">
+      <h1>${icon('gem')} Supporter</h1>
+      <div class="supporter-bundle">
+        <img class="supporter-banner" src="${item(monthlyBundle.image)}" alt="">
+        <div class="supporter-bundle-content">
+          <p class="kicker">Monthly reward</p>
+          <h2>${esc(monthlyBundle.name)}</h2>
+          <ul class="supporter-items">${Object.entries(monthlyBundle.items).map(([id, quantity]) => {
+            const brew = brews.get(id)
+            return '<li><img src="' + item(brew.image) + '" alt=""><span><b>' +
+              num(quantity) + '</b>' + esc(brew.name) + '</span></li>'
+          }).join('')}</ul>
+          <div id="supporter-claim" class="supporter-claim"></div>
+          <p class="muted">Claim once per month. Resets on the first at 17:00 UTC.</p>
+        </div>
+      </div>
+      <div class="supporter-extra">
+        <div class="supporter-activity">
+          <h2>${icon('clock')} Reward activity</h2>
+          <ul id="supporter-activity" aria-label="Current and recent rewards"></ul>
+        </div>
+        <div class="supporter-join">
+          <h2>${icon('gift')} Join-in gifts</h2>
+          <p>Open the game while signed in with an eligible Supporter account within 24 hours of a gift’s publication. Each gift is awarded once and appears in the rewards popup.</p>
+          <p>Join-in gifts don’t stack. Only the latest published gift can be earned, and its window closes for everyone after 24 hours.</p>
+        </div>
+      </div>
+      <div class="supporter-benefits" aria-label="Supporter perks">
+        <div><h3>${icon('crown')} Supporter title</h3><p>Exclusive title with the Petrichor theme.</p></div>
+        <div><h3>${icon('clover')} 1.3× final luck</h3><p>Multiplies after your other luck bonuses while boosts are active.</p></div>
+        <div><h3>${icon('arrow-trend-up')} 1.3× XP and rewards</h3><p>Earn more XP and rewards from quests, the pass, achievements, bundles, drops, and crates.</p></div>
+        <div><h3>${icon('box-open')} Welcome gift</h3><p>New Supporters receive 30 Potion Crates once.</p></div>
+      </div>
+    </div>`
+}
+
 export const prefs = {
   search: '',
   filter: 'All',
@@ -720,7 +798,7 @@ export function settingsView(s) {
 }
 export function eventView(cal, s, now) {
   return (
-    '<p class="muted">Annual calendar · Dates include the last day shown. Events change at midnight UTC.</p>' +
+    '<p class="muted">Annual calendar · Start and end times are 17:00 UTC on the dates shown.</p>' +
     [...cal.all]
       .sort((a, b) => Number(b.active) - Number(a.active))
       .map((e) => {
@@ -732,7 +810,7 @@ export function eventView(cal, s, now) {
           <button class="eventToggle" data-do="eventToggle" aria-expanded="${expanded}" aria-controls="event-${e.id}">
             <span class="eventIcon">${icon(e.icon)}</span>
             <span><b>${e.name}${e.active ? ' · Live' : ''}</b>
-              <span>${date(e.start)} – ${date(e.end - 1)}</span>
+              <span>${date(e.start)} – ${date(e.end)}</span>
               <small data-event="${e.id}">${countdown(e, now)}</small>
             </span>${icon('chevron-down')}
           </button>

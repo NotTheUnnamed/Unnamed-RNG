@@ -4,6 +4,7 @@ const http = require('node:http'),
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
+  '.json': 'application/json',
   '.css': 'text/css',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',

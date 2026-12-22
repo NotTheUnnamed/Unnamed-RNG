@@ -1,0 +1,15 @@
+[
+  {
+    "id": "roster-thank-you-1",
+    "name": "Supporter thank-you gift",
+    "publishedAt": "2026-12-22T06:21:24Z",
+    "roster": "original",
+    "items": {
+      "halloweenCrates": 20,
+      "crates": 50,
+      "descendentPotion": 10,
+      "luckyPotion": 100000,
+      "speedPotion": 100000
+    }
+  }
+]

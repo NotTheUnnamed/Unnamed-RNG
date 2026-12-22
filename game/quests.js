@@ -199,6 +199,7 @@ export function validDaily(d, time) {
     n(d.best) &&
     d.streak <= d.best &&
     typeof d.complete === 'boolean' &&
+    (d.halloweenCrate === undefined || typeof d.halloweenCrate === 'boolean') &&
     (d.crateCount === undefined || [1, 2, dailyCrates, amount(dailyCrates, true)].includes(d.crateCount)) &&
     n(d.rerolls) &&
     d.rerolls <= 2 &&

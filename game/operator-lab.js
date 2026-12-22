@@ -4,7 +4,7 @@ import { blank } from './save.js'
 import { achievements, collectors } from './content.js'
 import { grant, xpFor } from './pass.js'
 import { crateTypes } from './rewards.js'
-import { calendar, roman, seasonAt } from './calendar.js'
+import { calendar, roman, seasonAt, rolloverHour } from './calendar.js'
 
 export { awardDiscordTitle } from './role-rewards.js'
 
@@ -214,7 +214,7 @@ export class OperatorLab {
         )
       }
       case 'simulate': {
-        const stamp = Date.parse(args.join(' ').replace(/^(\d{4}-\d\d-\d\d)$/, '$1T00:00:00Z'))
+        const stamp = Date.parse(args.join(' ').replace(/^(\d{4}-\d\d-\d\d)$/, '$1T' + rolloverHour + ':00:00Z'))
         if (!Number.isFinite(stamp) || stamp < 0) throw Error('Enter a UTC date such as 2032-04-01.')
         this.game = new Engine(blank(stamp))
         return this.run('inspect', [])

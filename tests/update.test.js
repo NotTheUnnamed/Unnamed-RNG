@@ -5,19 +5,22 @@ import discord from '../backend/api/discord.js'
 import { verifiedDiscord } from '../game/discord.js'
 import { blank, decode, encode, validate } from '../game/save.js'
 import { Engine, triggersScene } from '../game/engine.js'
-import { nextLaunch } from '../game/calendar.js'
+import { calendar, nextLaunch, seasonAt } from '../game/calendar.js'
 import { Stock } from '../game/stock.js'
 import { acquisitionTime } from '../game/workspaces.js'
 import { OperatorLab } from '../game/operator-lab.js'
-import { awardDiscordTitle, awardRoleRewards } from '../game/role-rewards.js'
+import { activeJoinInReward, awardDiscordTitle, awardRoleRewards, claimMonthlyBundle, monthlyClaimed, parseJoinInRewards } from '../game/role-rewards.js'
 import { art, creator, groups, playable, supporter, supporterId } from '../game/catalog.js'
 import { song } from '../game/music.js'
+import publishedGifts from '../game/supporter-gifts.json' with { type: 'json' }
 
 const start = Date.UTC(2026, 11, 17, 12)
+const giftTime = Date.parse('2026-12-22T06:21:24Z')
+const thankYou = { time: giftTime, rewards: parseJoinInRewards(publishedGifts) }
 test('the launch countdown selects upcoming starts during active events and season boundaries', () => {
-  const christmas = Date.UTC(2026, 11, 20)
-  const seasonTwo = Date.UTC(2027, 1, 16)
-  const aprilFools = Date.UTC(2027, 3, 1)
+  const christmas = Date.UTC(2026, 11, 20, 17)
+  const seasonTwo = Date.UTC(2027, 1, 16, 17)
+  const aprilFools = Date.UTC(2027, 3, 1, 17)
   assert.deepEqual(nextLaunch(christmas - 24 * 60000), { at: christmas, title: 'Christmas starts in' })
   assert.notEqual(nextLaunch(christmas).at, christmas)
   assert.deepEqual(nextLaunch(seasonTwo - 24000), { at: seasonTwo, title: 'Season II starts in' })
@@ -120,20 +123,20 @@ test('Discord rewards are unique and protected from rolls, commands and discard'
 })
 
 test('existing Supporters receive the one-time batch even after claiming their old gift', async () => {
-  const s = blank(start)
+  const s = blank(giftTime)
   const makeGame = (save) => {
     const stock = new Stock(save, {})
     return new Engine(save, (id, copy) => stock.add(id, copy))
   }
   const game = makeGame(s)
-  game.setSupporterUntil(start + 10000)
+  game.setSupporterUntil(giftTime + 10000)
   s.crates = 3
   awardDiscordTitle(game, supporter)
   const account = { id: '611204110955446301', supporter: true, owner: true }
   assert.equal(awardRoleRewards(game, { id: account.id, admin: true }).awarded, false)
   assert.equal(s.crates, 3)
   s.roleRewards = { accountId: account.id, receipts: { 'supporter:crates-1': null } }
-  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [creator.entries[0]], awarded: true })
+  assert.deepEqual(awardRoleRewards(game, account, thankYou), { newTitles: [creator.entries[0]], awarded: true })
   assert.equal(s.crates, 53)
   assert.equal(s.halloweenCrates, 20)
   assert.deepEqual(s.potions, { descendentPotion: 10, luckyPotion: 100_000, speedPotion: 100_000 })
@@ -150,21 +153,21 @@ test('existing Supporters receive the one-time batch even after claiming their o
     },
     'owner:title': { role: 'Creator', items: [[1, 'Creator title']] },
   })
-  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [], awarded: false })
+  assert.deepEqual(awardRoleRewards(game, account, thankYou), { newTitles: [], awarded: false })
   s.roleRewards.receipts[giftId] = null // The player has seen the rewards popup.
-  const loaded = await decode(await encode(s), start)
-  assert.deepEqual(awardRoleRewards(makeGame(loaded), account), { newTitles: [], awarded: false })
+  const loaded = await decode(await encode(s), giftTime)
+  assert.deepEqual(awardRoleRewards(makeGame(loaded), account, thankYou), { newTitles: [], awarded: false })
   assert.equal(loaded.crates, 53)
   assert.equal(loaded.halloweenCrates, 20)
   assert.deepEqual(loaded.potions, s.potions)
 })
 
 test('an existing Supporter can receive the batch on their first game login', () => {
-  const s = blank(start)
+  const s = blank(giftTime)
   const stock = new Stock(s, {})
   const game = new Engine(s, (id, copy) => stock.add(id, copy))
   const account = { id: '1069010374206169088', supporter: true }
-  assert.equal(awardRoleRewards(game, account).awarded, true)
+  assert.equal(awardRoleRewards(game, account, thankYou).awarded, true)
   assert.equal(s.crates, 50)
   assert.equal(s.halloweenCrates, 20)
   assert.equal(s.owned[supporterId], 1)
@@ -364,4 +367,57 @@ test('cutscene tiers use compact, standard, escalating and title-specific reveal
   assert.equal(sceneSpec(groups.get('aboBgImg').entries[0]).mode, 'title')
   for (const id of ['seasoned', 'creator', 'supporter', 'destitBgImg', 'unknownBgImg', 'geezerBgGif', 'polarrBgImg'])
     assert.equal(sceneSpec(groups.get(id).entries[0]).mode, 'classic')
+})
+
+test('monthly claims use 17:00 UTC on the first and persist across reload', async () => {
+  const reset = Date.UTC(2027, 0, 1, 17)
+  const s = blank(reset - 1)
+  const game = new Engine(s)
+  const account = { id: '1069010374206169088', supporter: true }
+  assert.equal(claimMonthlyBundle(game, { ...account, supporter: false }, reset - 1), false)
+  assert.equal(claimMonthlyBundle(game, account), false)
+  assert.equal(claimMonthlyBundle(game, account, reset - 1), true)
+  assert.deepEqual(s.potions, { luckyPotion: 1000, basicPotion: 500, decentPotion: 300 })
+  assert.equal(monthlyClaimed(s, reset - 1), true)
+  assert.equal(monthlyClaimed(s, reset), false)
+  const loaded = await decode(await encode(s), reset)
+  const reloaded = new Engine(loaded)
+  assert.equal(claimMonthlyBundle(reloaded, account, reset - 1), false)
+  assert.equal(claimMonthlyBundle(reloaded, account, reset), true)
+  assert.equal(claimMonthlyBundle(reloaded, account, reset), false)
+  assert.equal(loaded.potions.luckyPotion, 2000)
+  validate(loaded)
+})
+
+test('join-in gifts expire after exactly 24 hours and overlapping gifts use the latest publication', () => {
+  const accountId = '1069010374206169088'
+  const duration = 24 * 60 * 60 * 1000
+  const { rewards } = thankYou
+  assert.equal(activeJoinInReward(giftTime - 1, accountId, rewards), undefined)
+  assert.equal(activeJoinInReward(giftTime + duration - 1, accountId, rewards).id, 'roster-thank-you-1')
+  assert.equal(activeJoinInReward(giftTime + duration, accountId, rewards), undefined)
+  assert.equal(activeJoinInReward(giftTime, '123456789012345678', rewards), undefined)
+  const newer = { id: 'new-gift', publishedAt: giftTime + duration / 2 }
+  assert.equal(activeJoinInReward(newer.publishedAt, accountId, [newer, ...rewards]), newer)
+  assert.equal(activeJoinInReward(giftTime, accountId, [newer, ...rewards]).id, 'roster-thank-you-1')
+})
+
+test('events and seasons change at 17:00 UTC while quests reset at midnight', () => {
+  const start = Date.UTC(2027, 9, 20, 17)
+  const end = Date.UTC(2027, 10, 6, 17)
+  assert.equal(calendar(start - 1).halloween, false)
+  assert.equal(calendar(start).halloween, true)
+  assert.equal(calendar(end - 1).halloween, true)
+  assert.equal(calendar(end).halloween, false)
+  const season = Date.UTC(2027, 1, 16, 17)
+  assert.equal(seasonAt(season - 1).number, 1)
+  assert.equal(seasonAt(season).number, 2)
+  const save = blank(start - 1)
+  const game = new Engine(save)
+  const day = save.daily.day
+  game.advance(start)
+  assert.equal(save.daily.day, day)
+  const midnight = Date.UTC(2027, 9, 21)
+  game.advance(midnight)
+  assert.equal(save.daily.day, day + 1)
 })

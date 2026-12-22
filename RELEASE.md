@@ -34,7 +34,7 @@ The five legacy bundles each have one final claim, even if you claimed them in v
 
 ## Unnamed Pass
 
-Season I starts **16 December 2026 at 00:00 UTC** and ends **16 February 2027 at 00:00 UTC**. Each new season starts a multiple of two calendar months from the release date. Annual events use their own UTC calendar.
+Season I starts **16 December 2026 at 17:00 UTC** and ends **16 February 2027 at 17:00 UTC**. Each new season starts a multiple of two calendar months from the release date. Annual events also start and end at 17:00 UTC on their scheduled dates.
 
 Each roll gives 1 XP. A first discovery adds 10 XP and every thousandth roll adds 100 XP. Level 1 takes 300 XP and each subsequent level costs 290 XP more through level 200. Level 200 takes 5,831,000 XP in all. Later levels cost 58,300 XP each. Existing saves keep their level, fractional progress and claim history. Achievement collector speed increases in steps of 5% up to 30%. The existing collector luck values and title probability tables remain unchanged.
 

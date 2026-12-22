@@ -7,7 +7,8 @@ import { brews, supporter, supporterId } from './catalog.js'
 import { grant, passId } from './pass.js'
 import { mergeDaily } from './quests.js'
 import { verifiedDiscord } from './discord.js'
-import { awardDiscordTitle, awardRoleRewards } from './role-rewards.js'
+import { awardDiscordTitle, awardRoleRewards, claimMonthlyBundle, fetchJoinInRewards } from './role-rewards.js'
+import { siteTime } from './deployment.js'
 
 const store = new Store()
 let operator, cloud, accountId, firstGuest
@@ -309,14 +310,22 @@ async function step(msg) {
     try {
       const account = command === 'logout' ? null : await verifiedDiscord(session)
       if (account && account.id !== accountId) throw Error('Discord account changed. Reload to switch saves.')
-      if (command === 'account') {
+      if (command === 'account' || command === 'supporterMonthly') {
         if (cloud) cloud.session = { ...cloud.session, ...session, id: accountId, token: account.renewed || session.token }
         if (!account.supporter) game.setSupporterUntil(0)
         if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
           game.setSupporterUntil(clock() + account.expiresIn)
-        // Keep gifts pending until the player chooses which save to start from.
-        if (!firstGuest) {
-          const rewards = awardRoleRewards(game, { ...account, supporter: game.m.supporter })
+        const verified = { ...account, supporter: game.m.supporter }
+        if (command === 'supporterMonthly') {
+          if (!verified.supporter) throw Error('Sign in with a Supporter account to claim this bundle.')
+          if (firstGuest) throw Error('Finish choosing your account save before claiming.')
+          const time = await siteTime()
+          awarded = claimMonthlyBundle(game, verified, time)
+          if (!awarded) game.note('This month’s bundle has already been claimed.')
+        } else if (!firstGuest) {
+          // Keep gifts pending until the player chooses which save to start from.
+          const joinIn = verified.supporter ? await fetchJoinInRewards().catch(() => undefined) : undefined
+          const rewards = awardRoleRewards(game, verified, joinIn)
           awarded = rewards.awarded
           if (rewards.newTitles.length && game.s.settings.cinema && !game.hidden) {
             for (const t of rewards.newTitles)

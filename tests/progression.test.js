@@ -94,8 +94,23 @@ test('season pass crates follow the claim cursor and daily completions respect H
   }
 })
 
+test('a midnight quest board awards the crate type active when it is completed', () => {
+  const halloween = Date.UTC(2027, 9, 20, 17)
+  for (const [time, festive] of [[halloween - 1, false], [halloween, true]]) {
+    const save = blank(halloween - 1)
+    const game = new Engine(save)
+    const day = save.daily.day
+    game.advance(time)
+    assert.equal(save.daily.day, day)
+    for (const slot of save.daily.slots) game.quest(quests.get(slot.id).metric, quests.get(slot.id).goal)
+    assert.equal(save[festive ? 'halloweenCrates' : 'crates'], 20)
+    assert.equal(save.daily.halloweenCrate, festive)
+    validate(save)
+  }
+})
+
 test('event luck stacks with Supporter luck, pauses and expires at event boundaries', () => {
-  const before = Date.UTC(2027, 3, 1) - 1
+  const before = Date.UTC(2027, 3, 1, 17) - 1
   const s = blank(before)
   const game = new Engine(s)
   assert.equal(game.m.multiplier, 1.2)
@@ -110,7 +125,7 @@ test('event luck stacks with Supporter luck, pauses and expires at event boundar
   game.action({ type: 'pause' })
   assert.equal(game.m.multiplier, 1)
   game.action({ type: 'pause' })
-  game.advance(Date.UTC(2027, 3, 2))
+  game.advance(Date.UTC(2027, 3, 2, 17))
   assert.equal(game.m.multiplier, 2.0748)
 })
 

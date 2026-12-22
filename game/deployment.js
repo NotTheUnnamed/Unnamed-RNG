@@ -1,6 +1,19 @@
 const deployments = 'https://api.github.com/repos/NotTheUnnamed/Unnamed-RNG/deployments'
 let lastChecked = -Infinity, lastPublished, checking
 
+export async function siteTime() {
+  const url = new URL('../art/star.svg?time', import.meta.url)
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(3500) })
+  return responseTime(response)
+}
+
+export function responseTime(response) {
+  const stamp = Date.parse(response.headers.get('Date'))
+  const age = Number(response.headers.get('Age')) || 0
+  if (!response.ok || !Number.isFinite(stamp) || age < 0) throw Error('Could not verify the current time.')
+  return stamp + age * 1000
+}
+
 export async function latestPublishedAt() {
   if (checking) return checking
   if (Date.now() - lastChecked < 60000) return lastPublished
