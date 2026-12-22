@@ -119,7 +119,7 @@ test('Discord rewards are unique and protected from rolls, commands and discard'
   validate(s)
 })
 
-test('role gifts credit exact quantities once, including for previously unlocked titles', async () => {
+test('existing Supporters receive the one-time batch even after claiming their old gift', async () => {
   const s = blank(start)
   const makeGame = (save) => {
     const stock = new Stock(save, {})
@@ -129,27 +129,64 @@ test('role gifts credit exact quantities once, including for previously unlocked
   game.setSupporterUntil(start + 10000)
   s.crates = 3
   awardDiscordTitle(game, supporter)
-  const account = { id: '1069010374206169088', supporter: true, owner: true }
+  const account = { id: '611204110955446301', supporter: true, owner: true }
   assert.equal(awardRoleRewards(game, { id: account.id, admin: true }).awarded, false)
   assert.equal(s.crates, 3)
+  s.roleRewards = { accountId: account.id, receipts: { 'supporter:crates-1': null } }
   assert.deepEqual(awardRoleRewards(game, account), { newTitles: [creator.entries[0]], awarded: true })
-  assert.equal(s.crates, 23)
-  assert.equal(s.halloweenCrates, 0)
+  assert.equal(s.crates, 53)
+  assert.equal(s.halloweenCrates, 20)
+  assert.deepEqual(s.potions, { descendentPotion: 10, luckyPotion: 100_000, speedPotion: 100_000 })
+  const giftId = 'supporter:roster-thank-you-1'
   assert.deepEqual(s.roleRewards.receipts, {
+    'supporter:crates-1': null,
     'supporter:title': null,
-    'supporter:potion-1': { role: 'Supporter', items: [[20, 'Potion Crate']] },
+    [giftId]: {
+      role: 'Supporter',
+      items: [
+        [20, 'Halloween Crate'], [50, 'Potion Crate'], [10, 'Descendent Potion'],
+        [100_000, 'Lucky Potion'], [100_000, 'Speed Potion'],
+      ],
+    },
     'owner:title': { role: 'Creator', items: [[1, 'Creator title']] },
   })
+  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [], awarded: false })
+  s.roleRewards.receipts[giftId] = null // The player has seen the rewards popup.
   const loaded = await decode(await encode(s), start)
   assert.deepEqual(awardRoleRewards(makeGame(loaded), account), { newTitles: [], awarded: false })
-  assert.equal(loaded.crates, 23)
-  assert.equal(loaded.halloweenCrates, 0)
-  const october = makeGame(blank(Date.UTC(2027, 9, 31)))
-  october.s.roleRewards = loaded.roleRewards
-  awardRoleRewards(october, account)
-  awardRoleRewards(october, account)
-  assert.equal(october.s.halloweenCrates, 10)
-  assert.equal(october.s.crates, 0)
+  assert.equal(loaded.crates, 53)
+  assert.equal(loaded.halloweenCrates, 20)
+  assert.deepEqual(loaded.potions, s.potions)
+})
+
+test('an existing Supporter can receive the batch on their first game login', () => {
+  const s = blank(start)
+  const stock = new Stock(s, {})
+  const game = new Engine(s, (id, copy) => stock.add(id, copy))
+  const account = { id: '1069010374206169088', supporter: true }
+  assert.equal(awardRoleRewards(game, account).awarded, true)
+  assert.equal(s.crates, 50)
+  assert.equal(s.halloweenCrates, 20)
+  assert.equal(s.owned[supporterId], 1)
+})
+
+test('future Supporters receive 30 Potion Crates and their title once, even during Halloween', () => {
+  const time = Date.UTC(2027, 9, 31)
+  const s = blank(time)
+  const stock = new Stock(s, {})
+  const game = new Engine(s, (id, copy) => stock.add(id, copy))
+  const account = { id: '123456789012345678', supporter: true }
+  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [supporter.entries[0]], awarded: true })
+  assert.equal(s.owned[supporterId], 1)
+  assert.equal(s.crates, 30)
+  assert.equal(s.halloweenCrates, 0)
+  assert.deepEqual(s.potions, {})
+  assert.deepEqual(s.roleRewards.receipts['supporter:potion-1'], {
+    role: 'Supporter', items: [[30, 'Potion Crate']],
+  })
+  assert.deepEqual(awardRoleRewards(game, account), { newTitles: [], awarded: false })
+  assert.equal(s.crates, 30)
+  validate(s)
 })
 
 test('Supporter multiplies base and stacked luck last, without changing speed or potion tracking', () => {

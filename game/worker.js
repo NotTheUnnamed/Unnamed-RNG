@@ -314,12 +314,15 @@ async function step(msg) {
         if (!account.supporter) game.setSupporterUntil(0)
         if (account.supporter === true && Number.isFinite(account.expiresIn) && account.expiresIn > 0)
           game.setSupporterUntil(clock() + account.expiresIn)
-        const rewards = awardRoleRewards(game, { ...account, supporter: game.m.supporter })
-        awarded = rewards.awarded
-        if (rewards.newTitles.length && game.s.settings.cinema && !game.hidden) {
-          for (const t of rewards.newTitles)
-            game.results.push({ id: t.id, first: true, roll: game.s.rolls })
-          game.sceneLocked = true
+        // Keep gifts pending until the player chooses which save to start from.
+        if (!firstGuest) {
+          const rewards = awardRoleRewards(game, { ...account, supporter: game.m.supporter })
+          awarded = rewards.awarded
+          if (rewards.newTitles.length && game.s.settings.cinema && !game.hidden) {
+            for (const t of rewards.newTitles)
+              game.results.push({ id: t.id, first: true, roll: game.s.rolls })
+            game.sceneLocked = true
+          }
         }
 
         reply = { account }

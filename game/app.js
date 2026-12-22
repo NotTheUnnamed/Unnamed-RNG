@@ -1560,7 +1560,7 @@ const syncMessages = {
 }
 let checkingSession = false
 async function refreshSession() {
-  if (!worker || !discordAccount || checkingSession) return
+  if (!worker || !discordAccount || checkingSession || guestRolls !== undefined) return
   checkingSession = true
   const result = await operator('account')
   checkingSession = false
@@ -1715,15 +1715,15 @@ async function start() {
     if (discordReturnError) toast(discordReturnError)
     if (discordAccount) {
       if (guestRolls !== undefined) {
-        dialog.addEventListener('close', () => send('guestDecided'), { once: true })
+        dialog.addEventListener('close', () => {
+          guestRolls = undefined
+          send('guestDecided')
+          refreshSession()
+        }, { once: true })
         confirmAction('Copy your guest save?',
           'Start this Discord account with the guest progress on this device (' + num(guestRolls) +
           ' rolls)? Your guest save stays separate. Cancel to start fresh.', () => send('guestImport'), { label: 'Copy save' })
-      }
-      if (!discordAccount.offline) {
-        if (guestRolls !== undefined) dialog.addEventListener('close', refreshSession, { once: true })
-        else await refreshSession()
-      }
+      } else if (!discordAccount.offline) await refreshSession()
       if (['offline', 'conflict'].includes(syncStatus)) toast(syncMessages[syncStatus])
     }
     announce()

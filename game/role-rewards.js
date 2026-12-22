@@ -1,16 +1,41 @@
 import { brews, creator, supporter } from './catalog.js'
 import { crateTypes } from './rewards.js'
 
+// Snapshot of the verified Supporter roster at release, including the Creator.
+// Leave this list fixed when adding future Supporters to the Discord backend.
+const originalSupporters = new Set([
+  '848614538873405480',
+  '1001560164635258900',
+  '855777460163444817',
+  '1248988886605103222',
+  '478866862537441291',
+  '1069010374206169088',
+  '1208538859403485254',
+  '611204110955446301',
+])
+const supporterUpdateGift = {
+  id: 'roster-thank-you-1',
+  items: {
+    [crateTypes.Halloween.key]: 20,
+    [crateTypes.Potion.key]: 50,
+    descendentPotion: 10,
+    luckyPotion: 100_000,
+    speedPotion: 100_000,
+  },
+}
+const supporterWelcomeGift = {
+  id: 'potion-1',
+  previousId: 'crates-1',
+  items: { [crateTypes.Potion.key]: 30 },
+}
+
 // Each new gift gets its own ID. Keep existing IDs when adding more gifts.
 const roles = [
   {
     flag: 'supporter', name: 'Supporter', title: supporter,
-    gifts: [
-      { id: 'potion-1', items: { [crateTypes.Potion.key]: 20 } },
-      { id: 'halloween-1', halloween: true, items: { [crateTypes.Halloween.key]: 10 } },
-    ],
+    gifts: (account) => [originalSupporters.has(account.id) ? supporterUpdateGift : supporterWelcomeGift],
   },
-  { flag: 'owner', name: 'Creator', title: creator, gifts: [] },
+  { flag: 'owner', name: 'Creator', title: creator },
 ]
 const crates = new Map(Object.values(crateTypes).map((crate) => [crate.key, crate.name]))
 
@@ -50,12 +75,10 @@ export function awardRoleRewards(game, account) {
         receive(id, t ? [[1, t.name + ' title']] : [])
       }
     }
-    for (const gift of gifts) {
-      // The original combined gift already included both batches.
-      if (Object.hasOwn(receipts, 'supporter:crates-1')) continue
-      if (gift.halloween && !game.calendar.halloween) continue
+    for (const gift of gifts?.(account) ?? []) {
       const id = flag + ':' + gift.id
       if (Object.hasOwn(receipts, id)) continue
+      if (gift.previousId && Object.hasOwn(receipts, flag + ':' + gift.previousId)) continue
       const items = []
       for (const [key, quantity] of Object.entries(gift.items)) {
         const crate = crates.get(key)
